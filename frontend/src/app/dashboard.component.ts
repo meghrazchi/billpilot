@@ -9,6 +9,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { auth0Config, BillPilotRole, roleRank } from './auth/auth0.config';
+import { WorkspaceService } from './workspaces/workspace.service';
 
 interface ApiMessage {
   message: string;
@@ -64,6 +65,26 @@ function apiErrorMessage(error: unknown): string {
 
         <mat-card class="panel" appearance="outlined">
           <mat-card-header>
+            <mat-card-title>Active Workspace</mat-card-title>
+            <mat-card-subtitle>Tenant-scoped data is loaded for this workspace</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content>
+            @if (workspaceService.activeWorkspace(); as workspace) {
+              <p class="identity">{{ workspace.name }}</p>
+              <p>Your role: {{ workspace.role }}</p>
+            } @else {
+              <p>No workspace yet. Create one to isolate tenant data and invite teammates.</p>
+            }
+          </mat-card-content>
+
+          <mat-card-actions align="end">
+            <a mat-flat-button routerLink="/workspaces">Manage workspaces</a>
+          </mat-card-actions>
+        </mat-card>
+
+        <mat-card class="panel" appearance="outlined">
+          <mat-card-header>
             <mat-card-title>Role Access</mat-card-title>
             <mat-card-subtitle>Routes unlock according to Auth0 roles</mat-card-subtitle>
           </mat-card-header>
@@ -92,6 +113,7 @@ function apiErrorMessage(error: unknown): string {
 export class DashboardComponent {
   private readonly http = inject(HttpClient);
   readonly auth = inject(AuthService);
+  readonly workspaceService = inject(WorkspaceService);
 
   readonly protectedQuery = injectQuery(() => ({
     queryKey: ['protected-api'],

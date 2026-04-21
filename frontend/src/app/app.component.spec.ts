@@ -1,7 +1,10 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '@auth0/auth0-angular';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { of } from 'rxjs';
 import { AppComponent } from './app.component';
 import { AuthActions } from './auth/auth.actions';
@@ -12,7 +15,16 @@ describe('AppComponent', () => {
       imports: [AppComponent],
       providers: [
         provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         provideRouter([]),
+        provideTanStackQuery(new QueryClient({
+          defaultOptions: {
+            queries: {
+              retry: false
+            }
+          }
+        })),
         {
           provide: AuthService,
           useValue: {

@@ -3,7 +3,21 @@
   <span class="toolbar-spacer"></span>
 
   @if (auth.isAuthenticated$ | async) {
+    @if (workspaceService.activeWorkspace(); as activeWorkspace) {
+      <mat-form-field class="workspace-select" appearance="outline">
+        <mat-label>Workspace</mat-label>
+        <mat-select
+          [value]="activeWorkspace.id"
+          (selectionChange)="workspaceService.setActiveWorkspace($event.value)"
+        >
+          @for (workspace of workspaceService.workspaces(); track workspace.id) {
+            <mat-option [value]="workspace.id">{{ workspace.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
     <a mat-button routerLink="/dashboard">Dashboard</a>
+    <a mat-button routerLink="/workspaces">Workspaces</a>
     <a mat-button routerLink="/profile">Profile</a>
     <button mat-stroked-button type="button" (click)="authActions.logout()">Log out</button>
   } @else {

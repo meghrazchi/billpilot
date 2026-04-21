@@ -6,6 +6,8 @@ import { ProfileComponent } from './profile.component';
 import { RolePageComponent } from './role-page.component';
 import { roleGuard } from './auth/role.guard';
 import { UnauthorizedComponent } from './unauthorized.component';
+import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
+import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent },
@@ -17,6 +19,16 @@ export const routes: Routes = [
   {
     path: 'profile',
     component: ProfileComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'workspaces',
+    component: WorkspacePageComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'invitations/:invitationId',
+    component: InvitationAcceptComponent,
     canActivate: [authGuardFn]
   },
   {
