@@ -1,34 +1,15 @@
-<main class="page">
-  <mat-card class="health-card" appearance="outlined">
-    <mat-card-header>
-      <mat-card-title>{{ appName }} Frontend</mat-card-title>
-      <mat-card-subtitle>Angular client connected to the Spring Boot backend</mat-card-subtitle>
-    </mat-card-header>
+<mat-toolbar class="app-toolbar">
+  <a class="brand" routerLink="/">{{ appName }}</a>
+  <span class="toolbar-spacer"></span>
 
-    <mat-card-content>
-      @if (healthQuery.isPending()) {
-        <div class="loading">
-          <mat-spinner diameter="28"></mat-spinner>
-          <span>Checking backend health</span>
-        </div>
-      }
+  @if (auth.isAuthenticated$ | async) {
+    <a mat-button routerLink="/dashboard">Dashboard</a>
+    <a mat-button routerLink="/profile">Profile</a>
+    <button mat-stroked-button type="button" (click)="authActions.logout()">Log out</button>
+  } @else {
+    <button mat-button type="button" (click)="authActions.signUp()">Sign up</button>
+    <button mat-flat-button type="button" (click)="authActions.login()">Log in</button>
+  }
+</mat-toolbar>
 
-      @if (healthQuery.data(); as health) {
-        <div class="status">
-          <p><strong>Application:</strong> {{ health.status }}</p>
-          <p><strong>Database:</strong> {{ health.database }}</p>
-        </div>
-      }
-
-      @if (healthQuery.isError()) {
-        <p class="error">Backend is not reachable. Start backend on port 8080.</p>
-      }
-    </mat-card-content>
-
-    <mat-card-actions align="end">
-      <button mat-flat-button type="button" (click)="refreshHealth()" [disabled]="healthQuery.isFetching()">
-        Refresh Health
-      </button>
-    </mat-card-actions>
-  </mat-card>
-</main>
+<router-outlet />

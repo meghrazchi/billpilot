@@ -1,35 +1,34 @@
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { provideRouter } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+import { of } from 'rxjs';
 import { AppComponent } from './app.component';
+import { AuthActions } from './auth/auth.actions';
 
 describe('AppComponent', () => {
-  let httpTesting: HttpTestingController;
-
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [
         provideNoopAnimations(),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        provideTanStackQuery(new QueryClient({
-          defaultOptions: {
-            queries: {
-              retry: false
-            }
+        provideRouter([]),
+        {
+          provide: AuthService,
+          useValue: {
+            isAuthenticated$: of(false)
           }
-        }))
+        },
+        {
+          provide: AuthActions,
+          useValue: {
+            login: () => undefined,
+            signUp: () => undefined,
+            logout: () => undefined
+          }
+        }
       ]
     }).compileComponents();
-
-    httpTesting = TestBed.inject(HttpTestingController);
-  });
-
-  afterEach(() => {
-    httpTesting.verify();
   });
 
   it('should create the app', () => {
@@ -44,19 +43,13 @@ describe('AppComponent', () => {
     expect(app.appName).toEqual('BillPilot');
   });
 
-  it('should render backend health from TanStack Query', async () => {
+  it('should render auth navigation', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
 
-    const request = httpTesting.expectOne('/api/health');
-    request.flush({ status: 'UP', database: 'UP' });
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve));
-    fixture.detectChanges();
-
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('BillPilot Frontend');
-    expect(compiled.textContent).toContain('Application: UP');
-    expect(compiled.textContent).toContain('Database: UP');
+    expect(compiled.textContent).toContain('BillPilot');
+    expect(compiled.textContent).toContain('Sign up');
+    expect(compiled.textContent).toContain('Log in');
   });
 });
