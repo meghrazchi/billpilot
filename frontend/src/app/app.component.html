@@ -1,19 +1,34 @@
 <main class="page">
-  <section class="card">
-    <h1>{{ appName }} Frontend</h1>
-    <p class="subtitle">Angular client connected to the Spring Boot backend</p>
+  <mat-card class="health-card" appearance="outlined">
+    <mat-card-header>
+      <mat-card-title>{{ appName }} Frontend</mat-card-title>
+      <mat-card-subtitle>Angular client connected to the Spring Boot backend</mat-card-subtitle>
+    </mat-card-header>
 
-    @if (health; as h) {
-      <div class="status">
-        <p><strong>Application:</strong> {{ h.status }}</p>
-        <p><strong>Database:</strong> {{ h.database }}</p>
-      </div>
-    }
+    <mat-card-content>
+      @if (healthQuery.isPending()) {
+        <div class="loading">
+          <mat-spinner diameter="28"></mat-spinner>
+          <span>Checking backend health</span>
+        </div>
+      }
 
-    @if (errorMessage) {
-      <p class="error">{{ errorMessage }}</p>
-    }
+      @if (healthQuery.data(); as health) {
+        <div class="status">
+          <p><strong>Application:</strong> {{ health.status }}</p>
+          <p><strong>Database:</strong> {{ health.database }}</p>
+        </div>
+      }
 
-    <button type="button" (click)="refreshHealth()">Refresh Health</button>
-  </section>
+      @if (healthQuery.isError()) {
+        <p class="error">Backend is not reachable. Start backend on port 8080.</p>
+      }
+    </mat-card-content>
+
+    <mat-card-actions align="end">
+      <button mat-flat-button type="button" (click)="refreshHealth()" [disabled]="healthQuery.isFetching()">
+        Refresh Health
+      </button>
+    </mat-card-actions>
+  </mat-card>
 </main>

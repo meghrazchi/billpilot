@@ -1,5 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { injectQuery } from '@tanstack/angular-query-experimental';
+import { lastValueFrom } from 'rxjs';
 
 interface HealthResponse {
   status: string;
@@ -8,6 +13,7 @@ interface HealthResponse {
 
 @Component({
   selector: 'app-root',
+  imports: [MatButtonModule, MatCardModule, MatProgressSpinnerModule],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })
@@ -15,23 +21,14 @@ export class AppComponent {
   private readonly http = inject(HttpClient);
 
   readonly appName = 'BillPilot';
-  health: HealthResponse | null = null;
-  errorMessage = '';
-
-  constructor() {
-    this.refreshHealth();
-  }
+  readonly healthQuery = injectQuery(() => ({
+    queryKey: ['health'],
+    queryFn: () => lastValueFrom(this.http.get<HealthResponse>('/api/health')),
+    retry: 1,
+    refetchOnWindowFocus: false
+  }));
 
   refreshHealth(): void {
-    this.errorMessage = '';
-    this.http.get<HealthResponse>('/api/health').subscribe({
-      next: (response) => {
-        this.health = response;
-      },
-      error: () => {
-        this.health = null;
-        this.errorMessage = 'Backend is not reachable. Start backend on port 8080.';
-      }
-    });
+    this.healthQuery.refetch();
   }
 }
