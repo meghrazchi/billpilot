@@ -1,0 +1,29 @@
+# Backend build output
+target/
+backend/target/
+backend/build/
+backend/.gradle/
+
+# Frontend build/deps output
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# Environment files
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# IDE / editor
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
