@@ -17,6 +17,7 @@ import { DashboardHeaderComponent } from './dashboard/dashboard-header.component
 import { DashboardListCardComponent, DashboardListItem } from './dashboard/dashboard-list-card.component';
 import { MetricGridComponent } from './dashboard/metric-grid.component';
 import { SpendingBreakdownComponent } from './dashboard/spending-breakdown.component';
+import { AccountService } from './accounts/account.service';
 import { WorkspaceService } from './workspaces/workspace.service';
 
 interface ApiMessage {
@@ -59,7 +60,7 @@ function apiErrorMessage(error: unknown): string {
         <p class="error">{{ protectedError() }}</p>
       }
 
-      <app-metric-grid [metrics]="metrics" />
+      <app-metric-grid [metrics]="metrics()" />
 
       <div class="dashboard-grid">
         <app-cash-flow-chart [points]="cashFlow" />
@@ -114,9 +115,16 @@ export class DashboardComponent {
   private readonly http = inject(HttpClient);
   readonly auth = inject(AuthService);
   readonly workspaceService = inject(WorkspaceService);
+  readonly accountService = inject(AccountService);
   readonly user = toSignal(this.auth.user$);
 
-  readonly metrics = dashboardMetrics;
+  readonly metrics = computed(() =>
+    dashboardMetrics.map((metric) =>
+      metric.label === 'Total balance'
+        ? { ...metric, value: this.accountService.totalBalance() }
+        : metric
+    )
+  );
   readonly cashFlow = cashFlow;
   readonly spendingBreakdown = spendingBreakdown;
   readonly transactions = transactions;

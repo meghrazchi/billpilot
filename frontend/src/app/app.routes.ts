@@ -6,6 +6,8 @@ import { ProfileComponent } from './profile.component';
 import { RolePageComponent } from './role-page.component';
 import { roleGuard } from './auth/role.guard';
 import { UnauthorizedComponent } from './unauthorized.component';
+import { AccountDetailComponent } from './accounts/account-detail.component';
+import { AccountListComponent } from './accounts/account-list.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 
@@ -24,6 +26,16 @@ export const routes: Routes = [
   {
     path: 'workspaces',
     component: WorkspacePageComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'accounts',
+    component: AccountListComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'accounts/:accountId',
+    component: AccountDetailComponent,
     canActivate: [authGuardFn]
   },
   {

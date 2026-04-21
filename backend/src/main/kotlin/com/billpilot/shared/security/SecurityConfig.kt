@@ -81,7 +81,7 @@ class SecurityConfig(
         val configuration = CorsConfiguration()
         configuration.allowedOrigins = listOf("http://localhost:4200", "http://127.0.0.1:4200", "http://127.0.0.1:4201")
         configuration.allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-        configuration.allowedHeaders = listOf("Authorization", "Content-Type")
+        configuration.allowedHeaders = listOf("Authorization", "Content-Type", "X-Workspace-Id")
         configuration.allowCredentials = true
 
         val source = UrlBasedCorsConfigurationSource()
