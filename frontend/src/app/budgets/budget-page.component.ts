@@ -1,0 +1,300 @@
+import { CurrencyPipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { injectQuery } from '@tanstack/angular-query-experimental';
+import { CategoryService } from '../categories/category.service';
+import { Budget } from './budget.models';
+import { BudgetEditorDialogComponent } from './budget-editor-dialog.component';
+import { BudgetService } from './budget.service';
+
+const months = [
+  { value: 1, label: 'January' },
+  { value: 2, label: 'February' },
+  { value: 3, label: 'March' },
+  { value: 4, label: 'April' },
+  { value: 5, label: 'May' },
+  { value: 6, label: 'June' },
+  { value: 7, label: 'July' },
+  { value: 8, label: 'August' },
+  { value: 9, label: 'September' },
+  { value: 10, label: 'October' },
+  { value: 11, label: 'November' },
+  { value: 12, label: 'December' }
+];
+
+@Component({
+  selector: 'app-budget-page',
+  imports: [
+    CurrencyPipe,
+    FormsModule,
+    MatButtonModule,
+    MatCardModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatSelectModule
+  ],
+  template: `
+    <section class="page-shell">
+      <div class="budget-layout">
+        <header class="budget-header">
+          <div>
+            <span class="section-label">Planning</span>
+            <h1>Budgets</h1>
+          </div>
+          <div class="actions-list">
+            <mat-form-field appearance="outline">
+              <mat-label>Month</mat-label>
+              <mat-select [ngModel]="month()" (ngModelChange)="month.set($event)">
+                @for (monthOption of months; track monthOption.value) {
+                  <mat-option [value]="monthOption.value">{{ monthOption.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Year</mat-label>
+              <input matInput type="number" [ngModel]="year()" (ngModelChange)="year.set($event)" />
+            </mat-form-field>
+            <button mat-stroked-button type="button" (click)="copyPreviousMonth()">Copy previous month</button>
+            <button mat-flat-button type="button" (click)="openCreate()">Set budget</button>
+          </div>
+        </header>
+
+        @if ((summaryQuery.data()?.overBudgetCount ?? 0) > 0) {
+          <p class="error">{{ summaryQuery.data()?.overBudgetCount }} categories are over budget.</p>
+        } @else if ((summaryQuery.data()?.thresholdExceededCount ?? 0) > 0) {
+          <p class="error">{{ summaryQuery.data()?.thresholdExceededCount }} categories crossed their alert threshold.</p>
+        }
+
+        <div class="summary-grid">
+          <mat-card appearance="outlined">
+            <mat-card-content>
+              <span>Planned</span>
+              <strong>{{ summaryQuery.data()?.plannedAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+            </mat-card-content>
+          </mat-card>
+          <mat-card appearance="outlined">
+            <mat-card-content>
+              <span>Spent</span>
+              <strong>{{ summaryQuery.data()?.spentAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+            </mat-card-content>
+          </mat-card>
+          <mat-card appearance="outlined">
+            <mat-card-content>
+              <span>Remaining</span>
+              <strong>{{ summaryQuery.data()?.remainingAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+            </mat-card-content>
+          </mat-card>
+        </div>
+
+        <div class="budget-grid">
+          @for (budget of budgetsQuery.data() ?? []; track budget.id) {
+            <mat-card class="budget-card" appearance="outlined" [class.over-budget]="budget.isOverBudget">
+              <mat-card-header>
+                <mat-card-title>{{ budget.categoryName }}</mat-card-title>
+                <mat-card-subtitle>
+                  {{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} of
+                  {{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }}
+                </mat-card-subtitle>
+              </mat-card-header>
+              <mat-card-content>
+                <mat-progress-bar
+                  mode="determinate"
+                  [value]="progressValue(budget)"
+                  [color]="budget.isOverBudget ? 'warn' : budget.isThresholdExceeded ? 'accent' : 'primary'"
+                />
+                <div class="budget-meta">
+                  <span>{{ budget.percentUsed }}% used</span>
+                  <strong>{{ budget.remainingAmount | currency:'USD':'symbol':'1.0-0' }} remaining</strong>
+                </div>
+                <span class="threshold">Alert at {{ budget.alertThresholdPercent }}%</span>
+              </mat-card-content>
+              <mat-card-actions align="end">
+                <button mat-button type="button" (click)="openEdit(budget)">Edit</button>
+              </mat-card-actions>
+            </mat-card>
+          } @empty {
+            <mat-card appearance="outlined">
+              <mat-card-content>
+                <p>No category budgets for this month yet.</p>
+              </mat-card-content>
+            </mat-card>
+          }
+        </div>
+
+        <mat-card class="wide-panel" appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Monthly budget table</mat-card-title>
+            <mat-card-subtitle>Actual spend is derived from expense transactions in the selected month</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="table-like">
+              @for (budget of budgetsQuery.data() ?? []; track budget.id) {
+                <div class="table-row budget-row">
+                  <div>
+                    <strong>{{ budget.categoryName }}</strong>
+                    <span>Threshold {{ budget.alertThresholdPercent }}%</span>
+                  </div>
+                  <span>{{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }} planned</span>
+                  <span>{{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} actual</span>
+                  <strong>{{ budget.remainingAmount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                </div>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </div>
+    </section>
+  `,
+  styles: [
+    `
+      .budget-layout {
+        width: min(1120px, 100%);
+        margin: 0 auto;
+      }
+
+      .budget-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        margin: 2px 0 0;
+      }
+
+      .budget-header mat-form-field {
+        width: 150px;
+      }
+
+      .summary-grid,
+      .budget-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+
+      .summary-grid mat-card-content {
+        display: grid;
+        gap: 8px;
+      }
+
+      .summary-grid span,
+      .threshold,
+      .budget-meta span,
+      .budget-row span {
+        color: #64748b;
+      }
+
+      .summary-grid strong {
+        font-size: 1.5rem;
+      }
+
+      .budget-card.over-budget {
+        border-color: #fca5a5;
+      }
+
+      .budget-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .threshold {
+        display: block;
+        font-size: 0.82rem;
+        margin-top: 6px;
+      }
+
+      .budget-row {
+        grid-template-columns: minmax(180px, 1fr) auto auto auto;
+      }
+
+      @media (max-width: 860px) {
+        .budget-header,
+        .actions-list {
+          align-items: stretch;
+          flex-direction: column;
+        }
+
+        .summary-grid,
+        .budget-grid,
+        .budget-row {
+          grid-template-columns: 1fr;
+        }
+      }
+    `
+  ]
+})
+export class BudgetPageComponent {
+  readonly budgetService = inject(BudgetService);
+  readonly categoryService = inject(CategoryService);
+  private readonly dialog = inject(MatDialog);
+  readonly months = months;
+  readonly today = new Date();
+  readonly month = signal(this.today.getMonth() + 1);
+  readonly year = signal(this.today.getFullYear());
+
+  readonly budgetsQuery = injectQuery(() => ({
+    queryKey: ['budgets', this.month(), this.year()],
+    queryFn: () => this.budgetService.list(this.month(), this.year()),
+    retry: false,
+    refetchOnWindowFocus: false
+  }));
+
+  readonly summaryQuery = injectQuery(() => ({
+    queryKey: ['budget-summary', this.month(), this.year()],
+    queryFn: () => this.budgetService.summary(this.month(), this.year()),
+    retry: false,
+    refetchOnWindowFocus: false
+  }));
+
+  readonly expenseCategories = computed(() => this.categoryService.expenseCategories().filter((category) => !category.isArchived));
+
+  openCreate(): void {
+    this.dialog.open(BudgetEditorDialogComponent, {
+      data: { categories: this.expenseCategories(), month: this.month(), year: this.year() }
+    }).afterClosed().subscribe((result) => {
+      if (result) {
+        this.budgetService.createBudgetMutation.mutate(result);
+      }
+    });
+  }
+
+  openEdit(budget: Budget): void {
+    this.dialog.open(BudgetEditorDialogComponent, {
+      data: { budget, categories: this.expenseCategories(), month: this.month(), year: this.year() }
+    }).afterClosed().subscribe((result) => {
+      if (result) {
+        this.budgetService.updateBudgetMutation.mutate({ budgetId: budget.id, request: result });
+      }
+    });
+  }
+
+  copyPreviousMonth(): void {
+    const source = new Date(this.year(), this.month() - 2, 1);
+    this.budgetService.copyTemplateMutation.mutate({
+      sourceMonth: source.getMonth() + 1,
+      sourceYear: source.getFullYear(),
+      targetMonth: this.month(),
+      targetYear: this.year(),
+      overwrite: false
+    });
+  }
+
+  progressValue(budget: Budget): number {
+    return Math.min(budget.percentUsed, 100);
+  }
+}
