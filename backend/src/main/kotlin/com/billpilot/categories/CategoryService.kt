@@ -1,6 +1,7 @@
 package com.billpilot.categories
 
 import com.billpilot.workspaces.Workspace
+import com.billpilot.transactions.TransactionRepository
 import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
@@ -16,6 +17,7 @@ import java.util.UUID
 @Service
 class CategoryService(
     private val categoryRepository: CategoryRepository,
+    private val transactionRepository: TransactionRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val membershipRepository: WorkspaceMembershipRepository
 ) {
@@ -165,7 +167,7 @@ class CategoryService(
             color = color,
             isDefault = isDefault,
             isArchived = isArchived,
-            usageCount = 0,
+            usageCount = transactionRepository.countByCategoryId(id ?: throw IllegalStateException("Category ID is missing")),
             createdAt = createdAt,
             updatedAt = updatedAt
         )

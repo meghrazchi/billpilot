@@ -9,6 +9,7 @@ import { UnauthorizedComponent } from './unauthorized.component';
 import { AccountDetailComponent } from './accounts/account-detail.component';
 import { AccountListComponent } from './accounts/account-list.component';
 import { CategorySettingsComponent } from './categories/category-settings.component';
+import { TransactionListComponent } from './transactions/transaction-list.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 
@@ -42,6 +43,11 @@ export const routes: Routes = [
   {
     path: 'categories',
     component: CategorySettingsComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'transactions',
+    component: TransactionListComponent,
     canActivate: [authGuardFn]
   },
   {

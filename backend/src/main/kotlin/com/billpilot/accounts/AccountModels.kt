@@ -117,6 +117,8 @@ class AccountEntry(
 
     var transferGroupId: UUID? = null,
 
+    var transactionId: UUID? = null,
+
     @Column(nullable = false)
     var createdAt: Instant = Instant.now()
 )

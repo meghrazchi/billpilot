@@ -213,6 +213,7 @@ class AccountService(
             balanceAfter = balanceAfter,
             description = description,
             transferGroupId = transferGroupId,
+            transactionId = transactionId,
             createdAt = createdAt
         )
 }

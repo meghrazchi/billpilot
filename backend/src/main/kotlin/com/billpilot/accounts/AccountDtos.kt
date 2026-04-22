@@ -54,6 +54,7 @@ data class AccountEntryResponse(
     val balanceAfter: BigDecimal,
     val description: String?,
     val transferGroupId: UUID?,
+    val transactionId: UUID?,
     val createdAt: Instant
 )
 

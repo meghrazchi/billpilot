@@ -1,0 +1,370 @@
+package com.billpilot.transactions
+
+import com.billpilot.accounts.Account
+import com.billpilot.accounts.AccountEntry
+import com.billpilot.accounts.AccountEntryRepository
+import com.billpilot.accounts.AccountEntryType
+import com.billpilot.accounts.AccountRepository
+import com.billpilot.categories.Category
+import com.billpilot.categories.CategoryRepository
+import com.billpilot.categories.CategoryType
+import com.billpilot.workspaces.WorkspaceMembershipRepository
+import com.billpilot.workspaces.WorkspaceRepository
+import com.billpilot.workspaces.WorkspaceRole
+import org.springframework.http.HttpStatus
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.math.ceil
+
+@Service
+class TransactionService(
+    private val transactionRepository: TransactionRepository,
+    private val accountRepository: AccountRepository,
+    private val accountEntryRepository: AccountEntryRepository,
+    private val categoryRepository: CategoryRepository,
+    private val workspaceRepository: WorkspaceRepository,
+    private val membershipRepository: WorkspaceMembershipRepository
+) {
+    @Transactional(readOnly = true)
+    fun list(jwt: Jwt, workspaceId: UUID, query: TransactionQuery): TransactionPageResponse {
+        requireMembership(jwt, workspaceId)
+        val filtered = transactionRepository.findByWorkspaceIdOrderByDateDescCreatedAtDesc(workspaceId)
+            .asSequence()
+            .filter { query.accountId == null || it.account.id == query.accountId || it.destinationAccount?.id == query.accountId }
+            .filter { query.categoryId == null || it.category?.id == query.categoryId }
+            .filter { query.type == null || it.type == query.type }
+            .filter { query.tag == null || it.tags.any { tag -> tag.equals(query.tag, ignoreCase = true) } }
+            .filter { query.dateFrom == null || !it.date.isBefore(query.dateFrom) }
+            .filter { query.dateTo == null || !it.date.isAfter(query.dateTo) }
+            .filter { query.amountMin == null || it.amount >= query.amountMin.money() }
+            .filter { query.amountMax == null || it.amount <= query.amountMax.money() }
+            .filter { query.search.isNullOrBlank() || it.matchesSearch(query.search) }
+            .let { sequence -> if (query.sort == "amount") sequence.sortedByDescending { it.amount } else sequence }
+            .toList()
+        val page = query.page.coerceAtLeast(0)
+        val size = query.size.coerceIn(1, 100)
+        val from = (page * size).coerceAtMost(filtered.size)
+        val to = (from + size).coerceAtMost(filtered.size)
+
+        return TransactionPageResponse(
+            items = filtered.subList(from, to).map { it.toResponse() },
+            page = page,
+            size = size,
+            totalItems = filtered.size,
+            totalPages = ceil(filtered.size / size.toDouble()).toInt()
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun detail(jwt: Jwt, workspaceId: UUID, transactionId: UUID): TransactionResponse {
+        requireMembership(jwt, workspaceId)
+        return requireTransaction(workspaceId, transactionId).toResponse()
+    }
+
+    @Transactional
+    fun create(jwt: Jwt, workspaceId: UUID, request: TransactionRequest): TransactionResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val workspace = workspaceRepository.findById(workspaceId)
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
+        val account = requireAccount(workspaceId, request.accountId, "Account is required")
+        val destination = if (request.type == TransactionType.TRANSFER) {
+            requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
+        } else {
+            null
+        }
+        val category = resolveCategory(workspaceId, request)
+        val amount = request.amount.money().positive()
+        val currency = (request.currency ?: account.currency).currencyCode()
+        validateTransaction(account, destination, category, request.type, currency)
+        val now = Instant.now()
+
+        val transaction = transactionRepository.save(
+            Transaction(
+                workspace = workspace,
+                account = account,
+                destinationAccount = destination,
+                type = request.type,
+                category = category,
+                amount = amount,
+                currency = currency,
+                date = request.date,
+                description = request.description.clean(),
+                notes = request.notes.clean(),
+                attachmentUrl = request.attachmentUrl.clean(),
+                createdBy = jwt.subject,
+                createdAt = now,
+                updatedAt = now,
+                tags = request.tags.normalizedTags().toMutableSet()
+            )
+        )
+        applyEffects(transaction)
+        return transaction.toResponse()
+    }
+
+    @Transactional
+    fun update(jwt: Jwt, workspaceId: UUID, transactionId: UUID, request: TransactionRequest): TransactionResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val transaction = requireTransaction(workspaceId, transactionId)
+        reverseEffects(transaction)
+        val account = requireAccount(workspaceId, request.accountId, "Account is required")
+        val destination = if (request.type == TransactionType.TRANSFER) {
+            requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
+        } else {
+            null
+        }
+        val category = resolveCategory(workspaceId, request)
+        val amount = request.amount.money().positive()
+        val currency = (request.currency ?: account.currency).currencyCode()
+        validateTransaction(account, destination, category, request.type, currency)
+
+        transaction.account = account
+        transaction.destinationAccount = destination
+        transaction.type = request.type
+        transaction.category = category
+        transaction.amount = amount
+        transaction.currency = currency
+        transaction.date = request.date
+        transaction.description = request.description.clean()
+        transaction.notes = request.notes.clean()
+        transaction.attachmentUrl = request.attachmentUrl.clean()
+        transaction.tags = request.tags.normalizedTags().toMutableSet()
+        transaction.updatedAt = Instant.now()
+        applyEffects(transaction)
+        return transaction.toResponse()
+    }
+
+    @Transactional
+    fun delete(jwt: Jwt, workspaceId: UUID, transactionId: UUID) {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val transaction = requireTransaction(workspaceId, transactionId)
+        reverseEffects(transaction)
+        transactionRepository.delete(transaction)
+    }
+
+    @Transactional
+    fun bulkUpdate(jwt: Jwt, workspaceId: UUID, request: BulkUpdateTransactionsRequest): BulkActionResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
+        val category = request.categoryId?.let {
+            categoryRepository.findByIdAndWorkspaceId(it, workspaceId)
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
+        }
+        transactions.forEach { transaction ->
+            if (category != null) {
+                if (transaction.type == TransactionType.TRANSFER) {
+                    throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer transactions cannot have categories")
+                }
+                validateCategory(category, transaction.type)
+                transaction.category = category
+            }
+            transaction.tags.addAll(request.addTags.normalizedTags())
+            transaction.tags.removeAll(request.removeTags.normalizedTags())
+            transaction.updatedAt = Instant.now()
+        }
+        return BulkActionResponse(updated = transactions.size)
+    }
+
+    @Transactional
+    fun bulkDelete(jwt: Jwt, workspaceId: UUID, request: BulkDeleteTransactionsRequest): BulkActionResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
+        transactions.forEach { transaction ->
+            reverseEffects(transaction)
+            transactionRepository.delete(transaction)
+        }
+        return BulkActionResponse(deleted = transactions.size)
+    }
+
+    private fun applyEffects(transaction: Transaction) {
+        val transactionId = transaction.id ?: throw IllegalStateException("Transaction ID is missing")
+        val now = Instant.now()
+        val entries = when (transaction.type) {
+            TransactionType.INCOME -> {
+                transaction.account.currentBalance = transaction.account.currentBalance.add(transaction.amount).money()
+                listOf(transaction.entry(AccountEntryType.ADJUSTMENT, transaction.amount, transaction.account.currentBalance, transactionId, now))
+            }
+            TransactionType.EXPENSE -> {
+                transaction.account.currentBalance = transaction.account.currentBalance.subtract(transaction.amount).money()
+                listOf(transaction.entry(AccountEntryType.ADJUSTMENT, transaction.amount.negate(), transaction.account.currentBalance, transactionId, now))
+            }
+            TransactionType.TRANSFER -> {
+                val destination = transaction.destinationAccount ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Destination account is required")
+                transaction.account.currentBalance = transaction.account.currentBalance.subtract(transaction.amount).money()
+                destination.currentBalance = destination.currentBalance.add(transaction.amount).money()
+                val groupId = UUID.randomUUID()
+                listOf(
+                    transaction.entry(AccountEntryType.TRANSFER_DEBIT, transaction.amount.negate(), transaction.account.currentBalance, transactionId, now, groupId),
+                    transaction.entry(AccountEntryType.TRANSFER_CREDIT, transaction.amount, destination.currentBalance, transactionId, now, groupId, destination)
+                )
+            }
+        }
+        transaction.account.updatedAt = now
+        transaction.destinationAccount?.updatedAt = now
+        accountEntryRepository.saveAll(entries)
+    }
+
+    private fun reverseEffects(transaction: Transaction) {
+        val transactionId = transaction.id ?: return
+        val entries = accountEntryRepository.findByTransactionId(transactionId)
+        entries.forEach { entry ->
+            entry.account.currentBalance = entry.account.currentBalance.subtract(entry.amount).money()
+            entry.account.updatedAt = Instant.now()
+        }
+        accountEntryRepository.deleteByTransactionId(transactionId)
+    }
+
+    private fun Transaction.entry(
+        entryType: AccountEntryType,
+        delta: BigDecimal,
+        balanceAfter: BigDecimal,
+        transactionId: UUID,
+        createdAt: Instant,
+        transferGroupId: UUID? = null,
+        entryAccount: Account = account
+    ): AccountEntry =
+        AccountEntry(
+            workspace = workspace,
+            account = entryAccount,
+            type = entryType,
+            amount = delta,
+            balanceAfter = balanceAfter,
+            description = description ?: type.name,
+            transferGroupId = transferGroupId,
+            transactionId = transactionId,
+            createdAt = createdAt
+        )
+
+    private fun validateTransaction(account: Account, destination: Account?, category: Category?, type: TransactionType, currency: String) {
+        if (account.isArchived || destination?.isArchived == true) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived accounts cannot be used for new transactions")
+        }
+        if (account.currency != currency || destination?.currency?.let { it != currency } == true) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transaction currency must match account currency")
+        }
+        if (type == TransactionType.TRANSFER && (destination == null || destination.id == account.id)) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer requires a different destination account")
+        }
+        if (type != TransactionType.TRANSFER && category == null) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Income and expense transactions require a category")
+        }
+        if (type == TransactionType.TRANSFER && category != null) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer transactions cannot have categories")
+        }
+        category?.let { validateCategory(it, type) }
+    }
+
+    private fun validateCategory(category: Category, type: TransactionType) {
+        if (category.isArchived) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived categories cannot be used for new transactions")
+        }
+        if (type == TransactionType.INCOME && category.type != CategoryType.INCOME) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Income transactions require an income category")
+        }
+        if (type == TransactionType.EXPENSE && category.type != CategoryType.EXPENSE) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Expense transactions require an expense category")
+        }
+    }
+
+    private fun resolveCategory(workspaceId: UUID, request: TransactionRequest): Category? =
+        request.categoryId?.let {
+            categoryRepository.findByIdAndWorkspaceId(it, workspaceId)
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
+        }
+
+    private fun requireAccount(workspaceId: UUID, accountId: UUID?, message: String): Account =
+        accountRepository.findByIdAndWorkspaceId(accountId ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message), workspaceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
+
+    private fun requireTransaction(workspaceId: UUID, transactionId: UUID): Transaction =
+        transactionRepository.findByIdAndWorkspaceId(transactionId, workspaceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found")
+
+    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
+        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
+            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
+
+    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
+        val membership = requireMembership(jwt, workspaceId)
+        if (membership.role.rank < role.rank) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
+        }
+    }
+
+    private val WorkspaceRole.rank: Int
+        get() = when (this) {
+            WorkspaceRole.OWNER -> 4
+            WorkspaceRole.ADMIN -> 3
+            WorkspaceRole.MEMBER -> 2
+            WorkspaceRole.VIEWER -> 1
+        }
+
+    private fun Transaction.matchesSearch(search: String): Boolean {
+        val value = search.trim()
+        return description?.contains(value, ignoreCase = true) == true ||
+            notes?.contains(value, ignoreCase = true) == true ||
+            account.name.contains(value, ignoreCase = true) ||
+            destinationAccount?.name?.contains(value, ignoreCase = true) == true ||
+            category?.name?.contains(value, ignoreCase = true) == true ||
+            tags.any { it.contains(value, ignoreCase = true) }
+    }
+
+    private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
+    private fun BigDecimal.positive(): BigDecimal =
+        takeIf { it > BigDecimal.ZERO } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount must be greater than zero")
+
+    private fun String.currencyCode(): String {
+        val value = trim().uppercase()
+        if (!Regex("[A-Z]{3}").matches(value)) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Currency must be a 3-letter ISO code")
+        }
+        return value
+    }
+
+    private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
+    private fun Set<String>.normalizedTags(): Set<String> = mapNotNull { it.trim().lowercase().takeIf(String::isNotBlank) }.toSet()
+
+    private fun Transaction.toResponse(): TransactionResponse =
+        TransactionResponse(
+            id = id ?: throw IllegalStateException("Transaction ID is missing"),
+            tenantId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
+            accountId = account.id ?: throw IllegalStateException("Account ID is missing"),
+            accountName = account.name,
+            destinationAccountId = destinationAccount?.id,
+            destinationAccountName = destinationAccount?.name,
+            type = type,
+            categoryId = category?.id,
+            categoryName = category?.name,
+            amount = amount,
+            currency = currency,
+            date = date,
+            description = description,
+            notes = notes,
+            tags = tags,
+            attachmentUrl = attachmentUrl,
+            createdBy = createdBy,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
+}
+
+data class TransactionQuery(
+    val accountId: UUID?,
+    val categoryId: UUID?,
+    val type: TransactionType?,
+    val tag: String?,
+    val dateFrom: LocalDate?,
+    val dateTo: LocalDate?,
+    val amountMin: BigDecimal?,
+    val amountMax: BigDecimal?,
+    val search: String?,
+    val sort: String?,
+    val page: Int,
+    val size: Int
+)
