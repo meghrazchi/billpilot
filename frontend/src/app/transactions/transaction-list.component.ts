@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 import { AccountService } from '../accounts/account.service';
 import { CategoryService } from '../categories/category.service';
+import { WorkspaceService } from '../workspaces/workspace.service';
 import { Transaction, TransactionFilters, TransactionType } from './transaction.models';
 import { TransactionFormDialogComponent } from './transaction-form-dialog.component';
 import { TransactionService } from './transaction.service';
@@ -127,43 +128,51 @@ import { TransactionService } from './transaction.service';
             <mat-card-subtitle>{{ transactionsQuery.data()?.totalItems ?? 0 }} matching transactions</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
-            <div class="table-like">
-              @for (transaction of transactionsQuery.data()?.items ?? []; track transaction.id) {
-                <div class="table-row transaction-row">
-                  <mat-checkbox [checked]="isSelected(transaction.id)" (change)="toggleSelected(transaction.id, $event.checked)" />
-                  <div>
-                    <strong>{{ transaction.description || label(transaction.type) }}</strong>
-                    <span>
-                      {{ transaction.accountName }}
-                      @if (transaction.destinationAccountName) {
-                        → {{ transaction.destinationAccountName }}
-                      }
-                      · {{ transaction.date | date:'MMM d, y' }}
-                    </span>
-                    <mat-chip-set>
-                      @if (transaction.categoryName) {
-                        <mat-chip>{{ transaction.categoryName }}</mat-chip>
-                      }
-                      @for (tag of transaction.tags; track tag) {
-                        <mat-chip>{{ tag }}</mat-chip>
-                      }
-                      @if (transaction.attachmentUrl) {
-                        <mat-chip (click)="previewAttachment.set(transaction)">Attachment</mat-chip>
-                      }
-                    </mat-chip-set>
+            @if (!activeWorkspaceId()) {
+              <p>Select or create a workspace to view transactions.</p>
+            } @else if (transactionsQuery.isLoading()) {
+              <p>Loading transactions...</p>
+            } @else if (transactionsQuery.isError()) {
+              <p class="error-message">Transactions could not be loaded. Check the backend log for the API error.</p>
+            } @else {
+              <div class="table-like">
+                @for (transaction of transactionsQuery.data()?.items ?? []; track transaction.id) {
+                  <div class="table-row transaction-row">
+                    <mat-checkbox [checked]="isSelected(transaction.id)" (change)="toggleSelected(transaction.id, $event.checked)" />
+                    <div>
+                      <strong>{{ transaction.description || label(transaction.type) }}</strong>
+                      <span>
+                        {{ transaction.accountName }}
+                        @if (transaction.destinationAccountName) {
+                          -> {{ transaction.destinationAccountName }}
+                        }
+                        · {{ transaction.date | date:'MMM d, y' }}
+                      </span>
+                      <mat-chip-set>
+                        @if (transaction.categoryName) {
+                          <mat-chip>{{ transaction.categoryName }}</mat-chip>
+                        }
+                        @for (tag of transaction.tags; track tag) {
+                          <mat-chip>{{ tag }}</mat-chip>
+                        }
+                        @if (transaction.attachmentUrl) {
+                          <mat-chip (click)="previewAttachment.set(transaction)">Attachment</mat-chip>
+                        }
+                      </mat-chip-set>
+                    </div>
+                    <strong [class.credit]="transaction.type === 'INCOME'">
+                      {{ transaction.type === 'INCOME' ? '+' : transaction.type === 'EXPENSE' ? '-' : '' }}{{ transaction.amount | currency:transaction.currency:'symbol':'1.0-0' }}
+                    </strong>
+                    <div class="row-actions">
+                      <button mat-button type="button" (click)="openEdit(transaction)">Edit</button>
+                      <button mat-button type="button" (click)="delete(transaction)">Delete</button>
+                    </div>
                   </div>
-                  <strong [class.credit]="transaction.type === 'INCOME'">
-                    {{ transaction.type === 'INCOME' ? '+' : transaction.type === 'EXPENSE' ? '-' : '' }}{{ transaction.amount | currency:transaction.currency:'symbol':'1.0-0' }}
-                  </strong>
-                  <div class="row-actions">
-                    <button mat-button type="button" (click)="openEdit(transaction)">Edit</button>
-                    <button mat-button type="button" (click)="delete(transaction)">Delete</button>
-                  </div>
-                </div>
-              } @empty {
-                <p>No transactions match the current filters.</p>
-              }
-            </div>
+                } @empty {
+                  <p>No transactions match the current filters.</p>
+                }
+              </div>
+            }
           </mat-card-content>
         </mat-card>
 
@@ -237,6 +246,10 @@ import { TransactionService } from './transaction.service';
         color: #047857;
       }
 
+      .error-message {
+        color: #b91c1c;
+      }
+
       .row-actions,
       .pagination {
         display: flex;
@@ -281,6 +294,7 @@ export class TransactionListComponent {
   readonly transactionService = inject(TransactionService);
   readonly accountService = inject(AccountService);
   readonly categoryService = inject(CategoryService);
+  private readonly workspaceService = inject(WorkspaceService);
   private readonly dialog = inject(MatDialog);
 
   readonly search = signal('');
@@ -295,6 +309,7 @@ export class TransactionListComponent {
   readonly page = signal(0);
   readonly selected = signal<Set<string>>(new Set());
   readonly selectedIds = computed(() => [...this.selected()]);
+  readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
   readonly previewAttachment = signal<Transaction | null>(null);
   bulkCategoryId = '';
   bulkTag = '';
@@ -314,8 +329,9 @@ export class TransactionListComponent {
   }));
 
   readonly transactionsQuery = injectQuery(() => ({
-    queryKey: ['transactions', this.filters()],
+    queryKey: ['transactions', this.activeWorkspaceId(), this.filters()],
     queryFn: () => this.transactionService.list(this.filters()),
+    enabled: !!this.activeWorkspaceId(),
     retry: false,
     refetchOnWindowFocus: false
   }));

@@ -273,10 +273,16 @@ class TransactionService(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived categories cannot be used for new transactions")
         }
         if (type == TransactionType.INCOME && category.type != CategoryType.INCOME) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Income transactions require an income category")
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Income transactions require an income category; selected category '${category.name}' is ${category.type}"
+            )
         }
         if (type == TransactionType.EXPENSE && category.type != CategoryType.EXPENSE) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Expense transactions require an expense category")
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Expense transactions require an expense category; selected category '${category.name}' is ${category.type}"
+            )
         }
     }
 

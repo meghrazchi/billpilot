@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -34,7 +34,7 @@ export interface TransactionFormDialogData {
     <mat-dialog-content class="dialog-content">
       <mat-form-field appearance="outline">
         <mat-label>Type</mat-label>
-        <mat-select [(ngModel)]="type">
+        <mat-select [ngModel]="type()" (ngModelChange)="setType($event)">
           <mat-option value="INCOME">Income</mat-option>
           <mat-option value="EXPENSE">Expense</mat-option>
           <mat-option value="TRANSFER">Transfer</mat-option>
@@ -42,7 +42,7 @@ export interface TransactionFormDialogData {
       </mat-form-field>
 
       <mat-form-field appearance="outline">
-        <mat-label>{{ type === 'TRANSFER' ? 'From account' : 'Account' }}</mat-label>
+        <mat-label>{{ type() === 'TRANSFER' ? 'From account' : 'Account' }}</mat-label>
         <mat-select [(ngModel)]="accountId">
           @for (account of activeAccounts; track account.id) {
             <mat-option [value]="account.id">{{ account.name }} · {{ account.currency }}</mat-option>
@@ -50,7 +50,7 @@ export interface TransactionFormDialogData {
         </mat-select>
       </mat-form-field>
 
-      @if (type === 'TRANSFER') {
+      @if (type() === 'TRANSFER') {
         <mat-form-field appearance="outline">
           <mat-label>To account</mat-label>
           <mat-select [(ngModel)]="destinationAccountId">
@@ -62,12 +62,16 @@ export interface TransactionFormDialogData {
       } @else {
         <mat-form-field appearance="outline">
           <mat-label>Category</mat-label>
-          <mat-select [(ngModel)]="categoryId">
+          <mat-select [ngModel]="categoryId" (ngModelChange)="selectCategory($event)">
             @for (category of selectableCategories(); track category.id) {
               <mat-option [value]="category.id">{{ category.name }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
+
+        @if (!validSelectedCategory()) {
+          <p class="error">Create an active {{ type().toLowerCase() }} category before saving this transaction.</p>
+        }
       }
 
       <mat-form-field appearance="outline">
@@ -121,6 +125,15 @@ export interface TransactionFormDialogData {
         min-width: min(560px, 82vw);
         padding-top: 8px;
       }
+
+      .error {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 6px;
+        color: #b91c1c;
+        margin: 0;
+        padding: 10px 12px;
+      }
     `
   ]
 })
@@ -129,7 +142,7 @@ export class TransactionFormDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<TransactionFormDialogComponent, TransactionRequest>);
 
   readonly activeAccounts = this.data.accounts.filter((account) => !account.isArchived);
-  type: TransactionType = this.data.transaction?.type ?? 'EXPENSE';
+  readonly type = signal<TransactionType>(this.data.transaction?.type ?? 'EXPENSE');
   accountId = this.data.transaction?.accountId ?? this.activeAccounts[0]?.id ?? '';
   destinationAccountId = this.data.transaction?.destinationAccountId ?? this.activeAccounts.find((account) => account.id !== this.accountId)?.id ?? '';
   categoryId = this.data.transaction?.categoryId ?? '';
@@ -141,17 +154,21 @@ export class TransactionFormDialogComponent {
   attachmentUrl = this.data.transaction?.attachmentUrl ?? '';
 
   readonly selectableCategories = computed(() =>
-    this.data.categories.filter((category) => category.type === this.type && !category.isArchived)
+    this.data.categories.filter((category) => category.type === this.type() && !category.isArchived)
   );
+
+  constructor() {
+    this.syncCategoryForType();
+  }
 
   canSubmit(): boolean {
     if (!this.accountId || this.amount <= 0 || !this.date) {
       return false;
     }
-    if (this.type === 'TRANSFER') {
+    if (this.type() === 'TRANSFER') {
       return Boolean(this.destinationAccountId && this.destinationAccountId !== this.accountId);
     }
-    return Boolean(this.categoryId);
+    return Boolean(this.validSelectedCategory());
   }
 
   save(): void {
@@ -161,9 +178,9 @@ export class TransactionFormDialogComponent {
     const account = this.activeAccounts.find((candidate) => candidate.id === this.accountId);
     this.dialogRef.close({
       accountId: this.accountId,
-      destinationAccountId: this.type === 'TRANSFER' ? this.destinationAccountId : null,
-      type: this.type,
-      categoryId: this.type === 'TRANSFER' ? null : this.categoryId,
+      destinationAccountId: this.type() === 'TRANSFER' ? this.destinationAccountId : null,
+      type: this.type(),
+      categoryId: this.type() === 'TRANSFER' ? null : this.validSelectedCategory()?.id ?? null,
       amount: Number(this.amount),
       currency: account?.currency,
       date: this.formatDate(this.date),
@@ -172,6 +189,30 @@ export class TransactionFormDialogComponent {
       tags: this.tagsText.split(',').map((tag) => tag.trim()).filter(Boolean),
       attachmentUrl: this.attachmentUrl.trim() || null
     });
+  }
+
+  setType(type: TransactionType): void {
+    this.type.set(type);
+    this.syncCategoryForType();
+  }
+
+  syncCategoryForType(): void {
+    if (this.type() === 'TRANSFER') {
+      this.categoryId = '';
+      return;
+    }
+
+    if (!this.validSelectedCategory()) {
+      this.categoryId = this.selectableCategories()[0]?.id ?? '';
+    }
+  }
+
+  selectCategory(categoryId: string): void {
+    this.categoryId = this.selectableCategories().some((category) => category.id === categoryId) ? categoryId : '';
+  }
+
+  validSelectedCategory(): Category | undefined {
+    return this.selectableCategories().find((category) => category.id === this.categoryId);
   }
 
   private formatDate(value: Date): string {
