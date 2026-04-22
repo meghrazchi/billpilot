@@ -8,6 +8,7 @@ import { roleGuard } from './auth/role.guard';
 import { UnauthorizedComponent } from './unauthorized.component';
 import { AccountDetailComponent } from './accounts/account-detail.component';
 import { AccountListComponent } from './accounts/account-list.component';
+import { CategorySettingsComponent } from './categories/category-settings.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 
@@ -36,6 +37,11 @@ export const routes: Routes = [
   {
     path: 'accounts/:accountId',
     component: AccountDetailComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'categories',
+    component: CategorySettingsComponent,
     canActivate: [authGuardFn]
   },
   {

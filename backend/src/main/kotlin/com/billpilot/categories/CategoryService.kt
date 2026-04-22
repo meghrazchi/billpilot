@@ -1,0 +1,192 @@
+package com.billpilot.categories
+
+import com.billpilot.workspaces.Workspace
+import com.billpilot.workspaces.WorkspaceMembershipRepository
+import com.billpilot.workspaces.WorkspaceRepository
+import com.billpilot.workspaces.WorkspaceRole
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.http.HttpStatus
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
+import java.time.Instant
+import java.util.UUID
+
+@Service
+class CategoryService(
+    private val categoryRepository: CategoryRepository,
+    private val workspaceRepository: WorkspaceRepository,
+    private val membershipRepository: WorkspaceMembershipRepository
+) {
+    @Transactional
+    fun list(jwt: Jwt, workspaceId: UUID, type: CategoryType?, includeArchived: Boolean): List<CategoryResponse> {
+        requireMembership(jwt, workspaceId)
+        val workspace = workspaceRepository.findById(workspaceId)
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
+        seedDefaults(workspace)
+
+        return categoryRepository.findByWorkspaceIdOrderByTypeAscNameAsc(workspaceId)
+            .asSequence()
+            .filter { type == null || it.type == type }
+            .filter { includeArchived || !it.isArchived }
+            .map { it.toResponse() }
+            .toList()
+    }
+
+    @Transactional
+    fun create(jwt: Jwt, workspaceId: UUID, request: CreateCategoryRequest): CategoryResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val workspace = workspaceRepository.findById(workspaceId)
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
+        seedDefaults(workspace)
+        val name = request.name.trimRequired("Category name is required")
+        ensureNameAvailable(workspaceId, request.type, name)
+
+        return saveCategory(
+            Category(
+                workspace = workspace,
+                name = name,
+                type = request.type,
+                icon = request.icon.trimRequired("Category icon is required"),
+                color = request.color.color()
+            )
+        ).toResponse()
+    }
+
+    @Transactional
+    fun update(jwt: Jwt, workspaceId: UUID, categoryId: UUID, request: UpdateCategoryRequest): CategoryResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val category = requireCategory(workspaceId, categoryId)
+        val name = request.name.trimRequired("Category name is required")
+        if (!category.name.equals(name, ignoreCase = true) || category.type != request.type) {
+            ensureNameAvailable(workspaceId, request.type, name)
+        }
+
+        category.name = name
+        category.type = request.type
+        category.icon = request.icon.trimRequired("Category icon is required")
+        category.color = request.color.color()
+        category.isArchived = request.isArchived
+        category.updatedAt = Instant.now()
+        return saveCategory(category).toResponse()
+    }
+
+    @Transactional
+    fun archive(jwt: Jwt, workspaceId: UUID, categoryId: UUID): CategoryResponse {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val category = requireCategory(workspaceId, categoryId)
+        category.isArchived = true
+        category.updatedAt = Instant.now()
+        return category.toResponse()
+    }
+
+    @Transactional(readOnly = true)
+    fun picker(jwt: Jwt, workspaceId: UUID, type: CategoryType): List<CategoryResponse> {
+        requireMembership(jwt, workspaceId)
+        return categoryRepository.findByWorkspaceIdAndTypeAndIsArchivedFalseOrderByNameAsc(workspaceId, type)
+            .map { it.toResponse() }
+    }
+
+    private fun seedDefaults(workspace: Workspace) {
+        val workspaceId = workspace.id ?: throw IllegalStateException("Workspace ID is missing")
+        if (categoryRepository.existsByWorkspaceIdAndIsDefaultTrue(workspaceId)) {
+            return
+        }
+
+        defaultCategories.forEach { template ->
+            categoryRepository.save(
+                Category(
+                    workspace = workspace,
+                    name = template.name,
+                    type = template.type,
+                    icon = template.icon,
+                    color = template.color,
+                    isDefault = true
+                )
+            )
+        }
+    }
+
+    private fun ensureNameAvailable(workspaceId: UUID, type: CategoryType, name: String) {
+        if (categoryRepository.existsByWorkspaceIdAndTypeAndNameIgnoreCase(workspaceId, type, name)) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "Category already exists for this type")
+        }
+    }
+
+    private fun saveCategory(category: Category): Category =
+        try {
+            categoryRepository.save(category)
+        } catch (exception: DataIntegrityViolationException) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "Category already exists for this type", exception)
+        }
+
+    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
+        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
+            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
+
+    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
+        val membership = requireMembership(jwt, workspaceId)
+        if (membership.role.rank < role.rank) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
+        }
+    }
+
+    private fun requireCategory(workspaceId: UUID, categoryId: UUID): Category =
+        categoryRepository.findByIdAndWorkspaceId(categoryId, workspaceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
+
+    private val WorkspaceRole.rank: Int
+        get() = when (this) {
+            WorkspaceRole.OWNER -> 4
+            WorkspaceRole.ADMIN -> 3
+            WorkspaceRole.MEMBER -> 2
+            WorkspaceRole.VIEWER -> 1
+        }
+
+    private fun String.trimRequired(message: String): String =
+        trim().takeIf { it.isNotBlank() } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)
+
+    private fun String.color(): String {
+        val value = trim()
+        if (!Regex("#[0-9a-fA-F]{6}").matches(value)) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Color must be a hex value like #2563eb")
+        }
+        return value
+    }
+
+    private fun Category.toResponse(): CategoryResponse =
+        CategoryResponse(
+            id = id ?: throw IllegalStateException("Category ID is missing"),
+            tenantId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
+            name = name,
+            type = type,
+            icon = icon,
+            color = color,
+            isDefault = isDefault,
+            isArchived = isArchived,
+            usageCount = 0,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
+
+    private data class DefaultCategory(
+        val name: String,
+        val type: CategoryType,
+        val icon: String,
+        val color: String
+    )
+
+    private companion object {
+        val defaultCategories = listOf(
+            DefaultCategory("Salary", CategoryType.INCOME, "payments", "#047857"),
+            DefaultCategory("Freelance", CategoryType.INCOME, "work", "#0891b2"),
+            DefaultCategory("Rent", CategoryType.EXPENSE, "home", "#dc2626"),
+            DefaultCategory("Groceries", CategoryType.EXPENSE, "shopping_cart", "#65a30d"),
+            DefaultCategory("Transport", CategoryType.EXPENSE, "directions_car", "#2563eb"),
+            DefaultCategory("Utilities", CategoryType.EXPENSE, "bolt", "#ca8a04"),
+            DefaultCategory("Entertainment", CategoryType.EXPENSE, "movie", "#db2777"),
+            DefaultCategory("Healthcare", CategoryType.EXPENSE, "medical_services", "#7c3aed")
+        )
+    }
+}
