@@ -71,6 +71,14 @@ class TransactionService(
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: TransactionRequest): TransactionResponse {
         requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        return createInternal(workspaceId, jwt.subject, request)
+    }
+
+    @Transactional
+    fun createSystem(workspaceId: UUID, createdBy: String, request: TransactionRequest): TransactionResponse =
+        createInternal(workspaceId, createdBy, request)
+
+    private fun createInternal(workspaceId: UUID, createdBy: String, request: TransactionRequest): TransactionResponse {
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         val account = requireAccount(workspaceId, request.accountId, "Account is required")
@@ -98,7 +106,7 @@ class TransactionService(
                 description = request.description.clean(),
                 notes = request.notes.clean(),
                 attachmentUrl = request.attachmentUrl.clean(),
-                createdBy = jwt.subject,
+                createdBy = createdBy,
                 createdAt = now,
                 updatedAt = now,
                 tags = request.tags.normalizedTags().toMutableSet()

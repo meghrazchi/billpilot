@@ -11,6 +11,7 @@ import { AccountListComponent } from './accounts/account-list.component';
 import { CategorySettingsComponent } from './categories/category-settings.component';
 import { TransactionListComponent } from './transactions/transaction-list.component';
 import { BudgetPageComponent } from './budgets/budget-page.component';
+import { RecurringRulesPageComponent } from './recurring/recurring-rules-page.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 
@@ -54,6 +55,11 @@ export const routes: Routes = [
   {
     path: 'budgets',
     component: BudgetPageComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'recurring',
+    component: RecurringRulesPageComponent,
     canActivate: [authGuardFn]
   },
   {
