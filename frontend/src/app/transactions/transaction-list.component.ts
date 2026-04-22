@@ -35,12 +35,13 @@ import { TransactionService } from './transaction.service';
   template: `
     <section class="page-shell">
       <div class="transactions-layout">
-        <header class="transactions-header">
+        <header class="page-header transactions-header">
           <div>
             <span class="section-label">Money movement</span>
-            <h1>Transactions</h1>
+            <h1 class="page-title">Transactions</h1>
+            <p class="page-subtitle">View and manage financial activity across all linked accounts.</p>
           </div>
-          <button mat-flat-button type="button" (click)="openCreate()">Quick add</button>
+          <button mat-flat-button type="button" (click)="openCreate()">New Transaction</button>
         </header>
 
         <mat-card appearance="outlined">
@@ -201,15 +202,7 @@ import { TransactionService } from './transaction.service';
       }
 
       .transactions-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .filter-grid {
@@ -281,7 +274,6 @@ import { TransactionService } from './transaction.service';
           grid-template-columns: 1fr;
         }
 
-        .transactions-header,
         .row-actions {
           align-items: stretch;
           flex-direction: column;

@@ -18,10 +18,11 @@ import { ReportService } from './report.service';
   template: `
     <section class="page-shell">
       <div class="reports-layout">
-        <header class="reports-header">
+        <header class="page-header reports-header">
           <div>
-            <span class="section-label">Analytics</span>
-            <h1>Reports</h1>
+            <span class="section-label">Analysis > Financial reports</span>
+            <h1 class="page-title">Performance Reports</h1>
+            <p class="page-subtitle">Detailed visualization of financial health across all accounts.</p>
           </div>
           <div class="filter-bar">
             <mat-form-field appearance="outline">
@@ -130,15 +131,7 @@ import { ReportService } from './report.service';
       }
 
       .reports-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .filter-bar {
@@ -155,7 +148,7 @@ import { ReportService } from './report.service';
       .report-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
+        gap: 18px;
       }
 
       .bar-chart,

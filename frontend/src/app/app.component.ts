@@ -1,8 +1,9 @@
 import { Component, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '@auth0/auth0-angular';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { AuthActions } from './auth/auth.actions';
@@ -10,7 +11,7 @@ import { WorkspaceService } from './workspaces/workspace.service';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, RouterLink, RouterOutlet, MatButtonModule, MatSelectModule, MatToolbarModule],
+  imports: [AsyncPipe, RouterLink, RouterLinkActive, RouterOutlet, MatButtonModule, MatFormFieldModule, MatSelectModule, MatToolbarModule],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })

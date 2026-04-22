@@ -16,10 +16,11 @@ import { RecurringService } from './recurring.service';
   template: `
     <section class="page-shell">
       <div class="recurring-layout">
-        <header class="recurring-header">
+        <header class="page-header recurring-header">
           <div>
             <span class="section-label">Automation</span>
-            <h1>Recurring rules</h1>
+            <h1 class="page-title">Automation Management</h1>
+            <p class="page-subtitle">Manage scheduled transactions and automated workflow triggers.</p>
           </div>
           <button mat-flat-button type="button" (click)="openCreate()">Create rule</button>
         </header>
@@ -87,21 +88,13 @@ import { RecurringService } from './recurring.service';
       }
 
       .recurring-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .rules-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
+        gap: 18px;
       }
 
       mat-card.paused {
@@ -138,11 +131,6 @@ import { RecurringService } from './recurring.service';
       }
 
       @media (max-width: 860px) {
-        .recurring-header {
-          align-items: stretch;
-          flex-direction: column;
-        }
-
         .rules-grid {
           grid-template-columns: 1fr;
         }

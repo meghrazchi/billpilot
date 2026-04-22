@@ -18,10 +18,11 @@ import { TransferDialogComponent } from './transfer-dialog.component';
         <a mat-button routerLink="/accounts">Back to accounts</a>
 
         @if (accountQuery.data(); as account) {
-          <header class="detail-header">
+          <header class="page-header detail-header">
             <div>
               <span class="section-label">{{ label(account.type) }} · {{ account.currency }}</span>
-              <h1>{{ account.name }}</h1>
+              <h1 class="page-title">{{ account.name }}</h1>
+              <p class="page-subtitle">Review current balance, transfer activity, and balance history.</p>
             </div>
             <div class="actions-list">
               <button mat-stroked-button type="button" (click)="openTransfer(account.id)">Transfer</button>
@@ -30,19 +31,19 @@ import { TransferDialogComponent } from './transfer-dialog.component';
           </header>
 
           <div class="summary-grid">
-            <mat-card appearance="outlined">
+            <mat-card class="summary-card primary-card" appearance="outlined">
               <mat-card-content>
                 <span>Current balance</span>
                 <strong>{{ account.currentBalance | currency:account.currency:'symbol':'1.0-0' }}</strong>
               </mat-card-content>
             </mat-card>
-            <mat-card appearance="outlined">
+            <mat-card class="summary-card" appearance="outlined">
               <mat-card-content>
                 <span>Opening balance</span>
                 <strong>{{ account.openingBalance | currency:account.currency:'symbol':'1.0-0' }}</strong>
               </mat-card-content>
             </mat-card>
-            <mat-card appearance="outlined">
+            <mat-card class="summary-card" appearance="outlined">
               <mat-card-content>
                 <span>Status</span>
                 <strong>{{ account.isArchived ? 'Archived' : 'Active' }}</strong>
@@ -90,27 +91,21 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       .detail-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 16px;
-        margin: 12px 0 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .summary-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 14px;
+        gap: 22px;
+        margin-bottom: 22px;
       }
 
-      .summary-grid mat-card-content {
+      .summary-card mat-card-content {
         display: grid;
-        gap: 8px;
+        align-content: center;
+        gap: 12px;
+        min-height: 120px;
       }
 
       .summary-grid span,
@@ -119,7 +114,18 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       .summary-grid strong {
-        font-size: 1.5rem;
+        font-size: 1.8rem;
+        font-weight: 800;
+      }
+
+      .primary-card {
+        background: #003366;
+        color: #fff;
+      }
+
+      .primary-card span,
+      .primary-card strong {
+        color: #fff;
       }
 
       .history-chart {
@@ -145,7 +151,6 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       @media (max-width: 760px) {
-        .detail-header,
         .actions-list {
           align-items: stretch;
           flex-direction: column;

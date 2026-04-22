@@ -14,10 +14,11 @@ import { CategoryService } from './category.service';
   template: `
     <section class="page-shell">
       <div class="categories-layout">
-        <header class="categories-header">
+        <header class="page-header categories-header">
           <div>
-            <span class="section-label">Transaction setup</span>
-            <h1>Categories</h1>
+            <span class="section-label">Dashboard > Categories</span>
+            <h1 class="page-title">Categories</h1>
+            <p class="page-subtitle">Manage your budgeting segments for precise financial tracking.</p>
           </div>
           <div class="actions-list">
             <button mat-stroked-button type="button" (click)="openCreate('INCOME')">Income category</button>
@@ -78,21 +79,13 @@ import { CategoryService } from './category.service';
       }
 
       .categories-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .categories-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
+        gap: 18px;
       }
 
       mat-card-content {
@@ -142,7 +135,6 @@ import { CategoryService } from './category.service';
       }
 
       @media (max-width: 860px) {
-        .categories-header,
         .row-actions {
           align-items: stretch;
           flex-direction: column;

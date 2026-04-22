@@ -45,10 +45,11 @@ const months = [
   template: `
     <section class="page-shell">
       <div class="budget-layout">
-        <header class="budget-header">
+        <header class="page-header budget-header">
           <div>
-            <span class="section-label">Planning</span>
-            <h1>Budgets</h1>
+            <span class="section-label">Main ecosystem > Budgets</span>
+            <h1 class="page-title">Budget Planning</h1>
+            <p class="page-subtitle">Detailed comparison of planned and actual spending.</p>
           </div>
           <div class="actions-list">
             <mat-form-field appearance="outline">
@@ -75,19 +76,19 @@ const months = [
         }
 
         <div class="summary-grid">
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Planned</span>
               <strong>{{ summaryQuery.data()?.plannedAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Spent</span>
               <strong>{{ summaryQuery.data()?.spentAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Remaining</span>
               <strong>{{ summaryQuery.data()?.remainingAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
@@ -162,15 +163,7 @@ const months = [
       }
 
       .budget-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .budget-header mat-form-field {
@@ -185,9 +178,10 @@ const months = [
         margin-bottom: 14px;
       }
 
-      .summary-grid mat-card-content {
+      .summary-card mat-card-content {
         display: grid;
-        gap: 8px;
+        gap: 12px;
+        min-height: 120px;
       }
 
       .summary-grid span,
@@ -198,7 +192,8 @@ const months = [
       }
 
       .summary-grid strong {
-        font-size: 1.5rem;
+        font-size: 1.8rem;
+        font-weight: 800;
       }
 
       .budget-card.over-budget {
@@ -223,7 +218,6 @@ const months = [
       }
 
       @media (max-width: 860px) {
-        .budget-header,
         .actions-list {
           align-items: stretch;
           flex-direction: column;

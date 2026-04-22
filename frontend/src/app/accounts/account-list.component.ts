@@ -16,10 +16,11 @@ import { TransferDialogComponent } from './transfer-dialog.component';
   template: `
     <section class="page-shell">
       <div class="accounts-layout">
-        <header class="accounts-header">
+        <header class="page-header accounts-header">
           <div>
             <span class="section-label">Accounts / wallets</span>
-            <h1>Accounts</h1>
+            <h1 class="page-title">Accounts</h1>
+            <p class="page-subtitle">Manage your liquid assets and credit facilities in one place.</p>
           </div>
           <div class="actions-list">
             <button mat-stroked-button type="button" (click)="openTransfer()" [disabled]="activeAccounts().length < 2">Transfer</button>
@@ -28,19 +29,19 @@ import { TransferDialogComponent } from './transfer-dialog.component';
         </header>
 
         <div class="summary-grid">
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card primary-card" appearance="outlined">
             <mat-card-content>
               <span>Total balance</span>
               <strong>{{ accountService.totalBalance() | currency:'USD':'symbol':'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Active accounts</span>
               <strong>{{ activeAccounts().length }}</strong>
             </mat-card-content>
           </mat-card>
-          <mat-card appearance="outlined">
+          <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Archived</span>
               <strong>{{ accountService.archivedAccounts().length }}</strong>
@@ -90,27 +91,21 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       .accounts-header {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        align-items: center;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 2px 0 0;
+        align-items: flex-start;
       }
 
       .summary-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 14px;
+        gap: 22px;
+        margin-bottom: 28px;
       }
 
-      .summary-grid mat-card-content {
+      .summary-card mat-card-content {
         display: grid;
-        gap: 8px;
+        align-content: center;
+        gap: 14px;
+        min-height: 150px;
       }
 
       .summary-grid span,
@@ -119,7 +114,18 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       .summary-grid strong {
-        font-size: 1.5rem;
+        font-size: 2rem;
+        font-weight: 800;
+      }
+
+      .primary-card {
+        background: #003366;
+        color: #fff;
+      }
+
+      .primary-card span,
+      .primary-card strong {
+        color: #fff;
       }
 
       .account-row {
@@ -141,7 +147,6 @@ import { TransferDialogComponent } from './transfer-dialog.component';
       }
 
       @media (max-width: 760px) {
-        .accounts-header,
         .row-actions {
           align-items: stretch;
           flex-direction: column;
