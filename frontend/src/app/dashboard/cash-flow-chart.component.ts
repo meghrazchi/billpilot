@@ -103,16 +103,23 @@ export class CashFlowChartComponent {
   readonly expensePoints = computed(() => this.chartPoints(this.points().map((point) => point.expenses)));
 
   private chartPoints(values: number[]): string {
+    if (values.length === 0) {
+      return '';
+    }
+    if (values.length === 1) {
+      return `36,184 500,184`;
+    }
     const allValues = this.points().flatMap((point) => [point.income, point.expenses]);
     const min = Math.min(...allValues) * 0.9;
     const max = Math.max(...allValues) * 1.05;
+    const range = max - min || 1;
     const width = 464;
     const height = 152;
 
     return values
       .map((value, index) => {
         const x = 36 + (index * width) / (values.length - 1);
-        const y = 184 - ((value - min) / (max - min)) * height;
+        const y = 184 - ((value - min) / range) * height;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(' ');
