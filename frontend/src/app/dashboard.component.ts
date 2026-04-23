@@ -40,7 +40,13 @@ function apiErrorMessage(error: unknown): string {
       </header>
 
       @if (!activeWorkspaceId()) {
-        <p class="error">Select or create a workspace to view dashboard data.</p>
+        <div class="warning-alert">
+          <div>
+            <strong>Select or create a workspace to view dashboard data.</strong>
+            <span>Dashboard metrics are scoped to the active workspace.</span>
+          </div>
+          <a mat-flat-button routerLink="/workspaces">Go to Workspace</a>
+        </div>
       } @else if (summaryQuery.isError()) {
         <p class="error">{{ summaryError() }}</p>
       }
@@ -121,7 +127,7 @@ function apiErrorMessage(error: unknown): string {
                   </div>
                 </div>
               } @empty {
-                <div class="empty-breakdown">
+                <div class="empty-panel">
                   <strong>No spending data yet</strong>
                   <span>Add expense transactions with categories to see monthly usage here.</span>
                 </div>
@@ -154,7 +160,10 @@ function apiErrorMessage(error: unknown): string {
                   <strong [class.positive]="transaction.positive">{{ transaction.amountPrefix }}{{ transaction.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
                 </div>
               } @empty {
-                <p>No transactions yet.</p>
+                <div class="empty-panel transactions-empty">
+                  <strong>No transactions yet</strong>
+                  <span>Add income, expenses, or transfers to see recent activity here.</span>
+                </div>
               }
             </div>
           </mat-card-content>
@@ -445,7 +454,7 @@ function apiErrorMessage(error: unknown): string {
       margin-bottom: 18px;
     }
 
-    .empty-breakdown {
+    .empty-panel {
       min-height: 148px;
       display: grid;
       place-content: center;
@@ -456,16 +465,20 @@ function apiErrorMessage(error: unknown): string {
       text-align: center;
     }
 
-    .empty-breakdown strong {
+    .empty-panel strong {
       color: #111827;
       font-size: 14px;
       font-weight: 800;
     }
 
-    .empty-breakdown span {
+    .empty-panel span {
       color: #64748b;
       font-size: 13px;
       font-weight: 700;
+    }
+
+    .transactions-empty {
+      min-height: 224px;
     }
 
     .breakdown-row {
@@ -635,6 +648,41 @@ function apiErrorMessage(error: unknown): string {
 
     .error {
       color: #b91c1c;
+    }
+
+    .warning-alert {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+      padding: 14px 16px;
+      border: 1px solid #fed7aa;
+      border-radius: 8px;
+      background: #fff7ed;
+      color: #92400e;
+    }
+
+    .warning-alert strong,
+    .warning-alert span {
+      display: block;
+    }
+
+    .warning-alert strong {
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .warning-alert span {
+      margin-top: 3px;
+      font-size: 13px;
+      color: #9a3412;
+    }
+
+    .warning-alert .mat-mdc-unelevated-button {
+      flex: 0 0 auto;
+      --mdc-filled-button-container-color: #f97316;
+      --mdc-filled-button-label-text-color: #ffffff;
     }
 
     @media (max-width: 980px) {

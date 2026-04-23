@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -70,7 +71,10 @@ export interface TransactionFormDialogData {
         </mat-form-field>
 
         @if (!validSelectedCategory()) {
-          <p class="error">Create an active {{ type().toLowerCase() }} category before saving this transaction.</p>
+          <div class="category-warning">
+            <span>Create an active {{ type().toLowerCase() }} category before saving this transaction.</span>
+            <button mat-flat-button type="button" (click)="goToCategories()">Go to Categories</button>
+          </div>
         }
       }
 
@@ -134,12 +138,35 @@ export interface TransactionFormDialogData {
         margin: 0;
         padding: 10px 12px;
       }
+
+      .category-warning {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid #fed7aa;
+        border-radius: 6px;
+        background: #fff7ed;
+        color: #92400e;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .category-warning .mat-mdc-unelevated-button {
+        flex: 0 0 auto;
+        min-height: 32px;
+        --mdc-filled-button-container-color: #f97316;
+        --mdc-filled-button-label-text-color: #ffffff;
+      }
     `
   ]
 })
 export class TransactionFormDialogComponent {
   readonly data = inject<TransactionFormDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<TransactionFormDialogComponent, TransactionRequest>);
+  private readonly router = inject(Router);
 
   readonly activeAccounts = this.data.accounts.filter((account) => !account.isArchived);
   readonly type = signal<TransactionType>(this.data.transaction?.type ?? 'EXPENSE');
@@ -213,6 +240,11 @@ export class TransactionFormDialogComponent {
 
   validSelectedCategory(): Category | undefined {
     return this.selectableCategories().find((category) => category.id === this.categoryId);
+  }
+
+  goToCategories(): void {
+    this.dialogRef.close();
+    this.router.navigate(['/categories']);
   }
 
   private formatDate(value: Date): string {

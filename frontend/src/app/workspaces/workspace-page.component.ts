@@ -4,10 +4,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { WorkspaceRole } from './workspace.models';
+import { WorkspaceCreateDialogComponent } from './workspace-create-dialog.component';
 import { WorkspaceService } from './workspace.service';
 
 const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
@@ -19,7 +22,9 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
     MatButtonModule,
     MatCardModule,
     MatChipsModule,
+    MatDialogModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule
   ],
@@ -31,29 +36,42 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
             <h1 class="page-title">Workspaces</h1>
             <p class="page-subtitle">Manage your business units and team collaboration environments.</p>
           </div>
-          <div class="create-inline">
-            <mat-form-field appearance="outline">
-              <mat-label>Workspace name</mat-label>
-              <input matInput [(ngModel)]="newWorkspaceName" />
-            </mat-form-field>
-            <button mat-flat-button type="button" (click)="createWorkspace()" [disabled]="!newWorkspaceName().trim()">Create New Workspace</button>
-          </div>
+          <button class="create-workspace-button" mat-flat-button type="button" (click)="openCreateWorkspace()">
+            <mat-icon>add</mat-icon>
+            <span>Create New Workspace</span>
+          </button>
         </header>
 
         <div class="workspace-grid">
           <main>
-            <h2 class="section-title">Active Environments</h2>
+            <h2 class="section-title">
+              <mat-icon>apps</mat-icon>
+              <span>Active Environments</span>
+            </h2>
             <div class="environment-grid">
               @for (workspace of workspaceService.workspaces(); track workspace.id) {
                 <mat-card class="environment-card" appearance="outlined" [class.active]="workspaceService.activeWorkspace()?.id === workspace.id">
                   <mat-card-content>
-                    <span class="env-icon">{{ workspace.name.slice(0, 1).toUpperCase() }}</span>
-                    <mat-chip>{{ workspaceService.activeWorkspace()?.id === workspace.id ? 'ACTIVE' : workspace.role }}</mat-chip>
+                    <span class="env-icon">
+                      <mat-icon>{{ workspaceService.activeWorkspace()?.id === workspace.id ? 'rocket_launch' : 'architecture' }}</mat-icon>
+                    </span>
+                    <mat-chip class="status-chip">{{ workspaceService.activeWorkspace()?.id === workspace.id ? 'ACTIVE' : workspace.role }}</mat-chip>
                     <h3>{{ workspace.name }}</h3>
                     <p>{{ workspace.role }} access</p>
-                    <button mat-button type="button" (click)="workspaceService.setActiveWorkspace(workspace.id)">
-                      {{ workspaceService.activeWorkspace()?.id === workspace.id ? 'Manage' : 'Switch' }} ->
-                    </button>
+                    <div class="environment-footer">
+                      <div class="avatar-stack">
+                        <span>{{ initials(workspace.name) }}</span>
+                        @if (workspaceService.activeWorkspace()?.id === workspace.id && workspaceService.workspaceDetailQuery.data(); as detail) {
+                          <span>{{ detail.members.length }}</span>
+                        } @else {
+                          <span>{{ workspace.role.slice(0, 1) }}</span>
+                        }
+                      </div>
+                      <button mat-button type="button" (click)="workspaceService.setActiveWorkspace(workspace.id)">
+                        {{ workspaceService.activeWorkspace()?.id === workspace.id ? 'Manage' : 'Switch' }}
+                        <mat-icon>{{ workspaceActionIcon(workspace.id) }}</mat-icon>
+                      </button>
+                    </div>
                   </mat-card-content>
                 </mat-card>
               }
@@ -61,7 +79,10 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
             <mat-card class="invite-card" appearance="outlined">
               <mat-card-header>
-                <mat-card-title>Invite Team Members</mat-card-title>
+                <mat-card-title>
+                  <mat-icon>person_add</mat-icon>
+                  <span>Invite Team Members</span>
+                </mat-card-title>
               </mat-card-header>
               <mat-card-content>
                 <div class="invite-form">
@@ -78,7 +99,12 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
                     </mat-select>
                   </mat-form-field>
                 </div>
-                <p class="invite-note">Invited members receive an email and access only this workspace.</p>
+                <div class="invite-note">
+                  <mat-icon>info</mat-icon>
+                  <span>Invited members receive an email to join</span>
+                  <strong>{{ workspaceService.activeWorkspace()?.name ?? 'this workspace' }}</strong>
+                  <span>They will have access to public categories and accounts within this workspace.</span>
+                </div>
                 <button mat-flat-button type="button" (click)="inviteMember()" [disabled]="!canManage()">Send Invitation</button>
                 @if (!canManage() && workspaceService.activeWorkspace()) {
                   <p class="error">Only workspace owners and admins can invite members.</p>
@@ -90,15 +116,16 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
           <aside>
             @if (workspaceService.workspaceDetailQuery.data(); as detail) {
               @if (detail) {
-                <mat-card appearance="outlined">
+                <mat-card class="pending-card" appearance="outlined">
                   <mat-card-header>
                     <mat-card-title>Workspace Members ({{ detail.members.length }})</mat-card-title>
+                    <button mat-button type="button">See All</button>
                   </mat-card-header>
                   <mat-card-content class="side-list">
                     @for (member of detail.members; track member.id) {
                       <div class="person-row">
-                        <span>{{ initials(member.email) }}</span>
-                        <div><strong>{{ member.email }}</strong><small>{{ member.userSubject }}</small></div>
+                        <span>{{ initials(memberEmail(member)) }}</span>
+                        <div><strong>{{ memberEmail(member) }}</strong><small>{{ member.userSubject }}</small></div>
                         <mat-chip>{{ member.role }}</mat-chip>
                       </div>
                     }
@@ -114,10 +141,10 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
                       <div class="person-row invite-row">
                         <span>{{ initials(invitation.email) }}</span>
                         <div><strong>{{ invitation.email }}</strong><small>{{ invitation.status }}</small></div>
-                        <button mat-button type="button">Revoke</button>
+                        <button mat-button type="button" (click)="revokeInvitation(invitation.id)" [disabled]="!canManage()">Revoke</button>
                       </div>
                     } @empty {
-                      <p>No invitations yet.</p>
+                      <p class="empty-invitations">No invitations yet.</p>
                     }
                   </mat-card-content>
                 </mat-card>
@@ -128,8 +155,8 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
               <mat-card-content>
                 <h3>Workspace Plan</h3>
                 <p>You are currently using the Pro Plan.</p>
-                <div><span>Team Members</span><b></b></div>
-                <div><span>Shared Folders</span><b></b></div>
+                <div><span>Team Members</span><small>{{ workspaceService.workspaceDetailQuery.data()?.members?.length ?? 0 }}</small><b></b></div>
+                <div><span>Shared Folders</span><small>12 / 50</small><b></b></div>
                 <button mat-flat-button type="button">Upgrade Plan</button>
               </mat-card-content>
             </mat-card>
@@ -144,14 +171,37 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       margin: 0 auto;
     }
 
-    .create-inline {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
+    .page-header {
+      margin-bottom: 30px;
     }
 
-    .create-inline mat-form-field {
-      width: 230px;
+    .page-title {
+      font-size: 36px;
+      letter-spacing: 0;
+    }
+
+    .page-subtitle {
+      margin-top: 12px;
+      color: #6b7280;
+      font-size: 16px;
+    }
+
+    .create-workspace-button {
+      min-height: 44px;
+      padding: 0 22px;
+      border-radius: 8px;
+      --mdc-filled-button-container-color: #0057c8;
+      --mdc-filled-button-label-text-color: #ffffff;
+      box-shadow: 0 10px 22px rgba(0, 87, 200, 0.22);
+      font-weight: 800;
+    }
+
+    .create-workspace-button mat-icon {
+      width: 20px;
+      height: 20px;
+      margin-right: 8px;
+      font-size: 20px;
+      line-height: 20px;
     }
 
     .workspace-grid {
@@ -162,9 +212,20 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
     .section-title {
       margin: 0 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
       color: #1f2937;
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 800;
+    }
+
+    .section-title mat-icon {
+      width: 20px;
+      height: 20px;
+      color: #0057c8;
+      font-size: 20px;
+      line-height: 20px;
     }
 
     .environment-grid {
@@ -174,16 +235,29 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       margin-bottom: 24px;
     }
 
+    .environment-card {
+      border: 1px solid #e8edf6 !important;
+      border-radius: 8px !important;
+      background: #fff;
+    }
+
     .environment-card mat-card-content {
       position: relative;
-      min-height: 160px;
+      min-height: 154px;
+      padding: 22px !important;
     }
 
     .environment-card mat-chip {
       position: absolute;
       top: 18px;
       right: 18px;
+      min-height: 20px;
+      border-radius: 999px;
+      background: #eef4ff;
+      color: #0057c8;
       font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
     }
 
     .env-icon,
@@ -198,6 +272,13 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       font-weight: 800;
     }
 
+    .env-icon mat-icon {
+      width: 21px;
+      height: 21px;
+      font-size: 21px;
+      line-height: 21px;
+    }
+
     .environment-card.active .env-icon {
       background: #003366;
       color: #fff;
@@ -205,17 +286,101 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
     .environment-card h3 {
       margin: 18px 0 8px;
-      font-size: 20px;
+      color: #1f2937;
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: 0;
     }
 
     .environment-card p {
-      margin: 0 0 18px;
+      margin: 0;
       color: #64748b;
+      font-size: 14px;
+    }
+
+    .environment-footer {
+      position: absolute;
+      left: 22px;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .avatar-stack {
+      display: flex;
+      align-items: center;
+    }
+
+    .avatar-stack span {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      margin-left: -5px;
+      border: 2px solid #fff;
+      border-radius: 999px;
+      background: #007aff;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+    }
+
+    .avatar-stack span:first-child {
+      margin-left: 0;
+      background: #0891b2;
+    }
+
+    .avatar-stack span:last-child {
+      background: #eef2f7;
+      color: #64748b;
+    }
+
+    .environment-footer .mat-mdc-button {
+      min-width: 0;
+      padding: 0 4px;
+      color: #003366;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .environment-footer mat-icon {
+      width: 16px;
+      height: 16px;
+      margin-left: 4px;
+      font-size: 16px;
+      line-height: 16px;
+    }
+
+    .invite-card {
+      border: 1px solid #e8edf6 !important;
+      border-radius: 8px !important;
+      background: #fff;
+    }
+
+    .invite-card mat-card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #1f2937;
+      font-size: 22px !important;
+      font-weight: 700 !important;
+    }
+
+    .invite-card mat-card-title mat-icon {
+      width: 20px;
+      height: 20px;
+      color: #0057c8;
+      font-size: 20px;
+      line-height: 20px;
     }
 
     .invite-card mat-card-content {
       display: grid;
       gap: 16px;
+      padding: 18px 28px 28px !important;
     }
 
     .invite-form {
@@ -226,10 +391,38 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
     .invite-note {
       margin: 0;
-      padding: 14px;
+      display: grid;
+      grid-template-columns: auto 1fr 1fr 1.7fr;
+      gap: 14px;
+      align-items: start;
+      padding: 16px;
       border-radius: 8px;
       background: #eef4ff;
       color: #334155;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .invite-note mat-icon {
+      width: 18px;
+      height: 18px;
+      color: #007aff;
+      font-size: 18px;
+      line-height: 18px;
+    }
+
+    .invite-note strong {
+      color: #1f2937;
+    }
+
+    .invite-card .mat-mdc-unelevated-button {
+      justify-self: start;
+      min-width: 154px;
+      min-height: 44px;
+      border-radius: 6px;
+      --mdc-filled-button-container-color: #003366;
+      --mdc-filled-button-label-text-color: #ffffff;
+      font-weight: 800;
     }
 
     aside {
@@ -238,9 +431,38 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       align-content: start;
     }
 
+    aside .mat-mdc-card {
+      border: 1px solid #e8edf6 !important;
+      border-radius: 8px !important;
+      background: #fff;
+    }
+
+    aside mat-card-header {
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 18px !important;
+      border-bottom: 1px solid #eef2f7;
+    }
+
+    aside mat-card-title {
+      font-size: 17px !important;
+      font-weight: 800 !important;
+    }
+
+    aside mat-card-header button {
+      color: #0057c8;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
     .side-list {
       display: grid;
-      gap: 16px;
+      gap: 0;
+      padding: 0 !important;
+    }
+
+    .pending-card .side-list {
+      padding: 18px !important;
     }
 
     .person-row {
@@ -248,6 +470,40 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 12px;
       align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .person-row:last-child {
+      border-bottom: 0;
+    }
+
+    .invite-row {
+      margin: 0 0 12px;
+      padding: 12px;
+      border: 1px dashed #dbe3ef;
+      border-radius: 8px;
+    }
+
+    .invite-row:first-child {
+      margin-top: 0;
+    }
+
+    .invite-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .empty-invitations {
+      min-height: 112px;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #94a3b8;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
     }
 
     .person-row strong,
@@ -258,11 +514,32 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 
     .person-row small {
       color: #64748b;
+      font-size: 11px;
+    }
+
+    .person-row mat-chip {
+      min-height: 22px;
+      border-radius: 999px;
+      background: #eef2f7;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+
+    .invite-row button {
+      color: #b91c1c;
+      font-size: 11px;
+      font-weight: 900;
     }
 
     .plan-card {
-      background: #003366;
+      background: #003366 !important;
       color: #fff;
+    }
+
+    .plan-card mat-card-content {
+      padding: 24px !important;
     }
 
     .plan-card h3,
@@ -271,13 +548,32 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       color: inherit;
     }
 
+    .plan-card h3 {
+      margin: 0 0 10px;
+      font-size: 19px;
+      font-weight: 800;
+    }
+
+    .plan-card p {
+      margin: 0 0 18px;
+      color: #dbeafe;
+    }
+
     .plan-card div {
       display: grid;
+      grid-template-columns: 1fr auto;
       gap: 6px;
       margin-top: 14px;
     }
 
+    .plan-card div span,
+    .plan-card div small {
+      font-size: 12px;
+      font-weight: 800;
+    }
+
     .plan-card b {
+      grid-column: 1 / -1;
       height: 6px;
       border-radius: 999px;
       background: #37699b;
@@ -297,8 +593,8 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
         grid-template-columns: 1fr;
       }
 
-      .create-inline {
-        flex-direction: column;
+      .create-workspace-button {
+        align-self: flex-start;
       }
     }
   `]
@@ -307,8 +603,8 @@ export class WorkspacePageComponent {
   readonly workspaceService = inject(WorkspaceService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
   readonly roles = workspaceRoles;
-  readonly newWorkspaceName = signal('');
   readonly inviteEmail = signal('');
   readonly inviteRole = signal<WorkspaceRole>('MEMBER');
   readonly canManage = computed(() => {
@@ -323,14 +619,13 @@ export class WorkspacePageComponent {
     }
   }
 
-  createWorkspace(): void {
-    const name = this.newWorkspaceName().trim();
-    if (!name) {
-      return;
-    }
-
-    this.workspaceService.createWorkspaceMutation.mutate({ name });
-    this.newWorkspaceName.set('');
+  openCreateWorkspace(): void {
+    this.dialog.open(WorkspaceCreateDialogComponent).afterClosed().subscribe((name?: string) => {
+      const value = name?.trim();
+      if (value) {
+        this.workspaceService.createWorkspaceMutation.mutate({ name: value });
+      }
+    });
   }
 
   inviteMember(): void {
@@ -355,6 +650,23 @@ export class WorkspacePageComponent {
       memberId,
       request: { role }
     });
+  }
+
+  revokeInvitation(invitationId: string): void {
+    if (!this.canManage()) {
+      return;
+    }
+
+    this.workspaceService.revokeInvitationMutation.mutate(invitationId);
+  }
+
+  workspaceActionIcon(workspaceId: string): string {
+    const changeCircle = 'change_circle';
+    return this.workspaceService.activeWorkspace()?.id === workspaceId ? 'arrow_forward' : changeCircle;
+  }
+
+  memberEmail(member: { email: string; userSubject: string }): string {
+    return member.email.endsWith('@unknown.local') ? 'Email unavailable' : member.email;
   }
 
   initials(value: string): string {

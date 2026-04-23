@@ -76,6 +76,16 @@ export class WorkspaceService {
     onSuccess: () => this.invalidateWorkspaceQueries()
   }));
 
+  readonly revokeInvitationMutation = injectMutation(() => ({
+    mutationFn: (invitationId: string) => {
+      const workspace = this.requireActiveWorkspace();
+      return lastValueFrom(
+        this.http.post<WorkspaceInvitation>(`/api/workspaces/${workspace.id}/invitations/${invitationId}/revoke`, {})
+      );
+    },
+    onSuccess: () => this.invalidateWorkspaceQueries()
+  }));
+
   constructor() {
     effect(() => {
       const activeId = this.activeWorkspaceId();

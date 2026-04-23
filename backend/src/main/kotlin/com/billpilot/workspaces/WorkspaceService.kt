@@ -91,6 +91,22 @@ class WorkspaceService(
         return invitation.toResponse()
     }
 
+    @Transactional
+    fun revokeInvitation(jwt: Jwt, workspaceId: UUID, invitationId: UUID): WorkspaceInvitationResponse {
+        requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
+        val invitation = invitationRepository.findById(invitationId)
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found") }
+        if (invitation.workspace.id != workspaceId) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found")
+        }
+        if (invitation.status != InvitationStatus.PENDING) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "Only pending invitations can be revoked")
+        }
+
+        invitation.status = InvitationStatus.REVOKED
+        return invitation.toResponse()
+    }
+
     @Transactional(readOnly = true)
     fun getInvitation(jwt: Jwt, invitationId: UUID): InvitationPreviewResponse {
         val invitation = invitationRepository.findById(invitationId)

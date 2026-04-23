@@ -1,6 +1,7 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -24,6 +25,7 @@ import { TransactionService } from './transaction.service';
     CurrencyPipe,
     DatePipe,
     FormsModule,
+    RouterLink,
     MatButtonModule,
     MatCardModule,
     MatCheckboxModule,
@@ -132,7 +134,13 @@ import { TransactionService } from './transaction.service';
           </mat-card-header>
           <mat-card-content>
             @if (!activeWorkspaceId()) {
-              <p>Select or create a workspace to view transactions.</p>
+              <div class="warning-alert">
+                <div>
+                  <strong>Select or create a workspace to view transactions.</strong>
+                  <span>Transactions are scoped to the active workspace.</span>
+                </div>
+                <a mat-flat-button routerLink="/workspaces">Go to Workspace</a>
+              </div>
             } @else if (transactionsQuery.isLoading()) {
               <p>Loading transactions...</p>
             } @else if (transactionsQuery.isError()) {
@@ -248,6 +256,40 @@ import { TransactionService } from './transaction.service';
 
       .error-message {
         color: #b91c1c;
+      }
+
+      .warning-alert {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border: 1px solid #fed7aa;
+        border-radius: 8px;
+        background: #fff7ed;
+        color: #92400e;
+      }
+
+      .warning-alert strong,
+      .warning-alert span {
+        display: block;
+      }
+
+      .warning-alert strong {
+        font-size: 14px;
+        font-weight: 800;
+      }
+
+      .warning-alert span {
+        margin-top: 3px;
+        color: #9a3412;
+        font-size: 13px;
+      }
+
+      .warning-alert .mat-mdc-unelevated-button {
+        flex: 0 0 auto;
+        --mdc-filled-button-container-color: #f97316;
+        --mdc-filled-button-label-text-color: #ffffff;
       }
 
       .row-actions,

@@ -38,6 +38,13 @@ class WorkspaceController(private val workspaceService: WorkspaceService) {
         @Valid @RequestBody request: InviteMemberRequest
     ): WorkspaceInvitationResponse = workspaceService.inviteMember(jwt, workspaceId, request)
 
+    @PostMapping("/{workspaceId}/invitations/{invitationId}/revoke")
+    fun revokeInvitation(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable workspaceId: UUID,
+        @PathVariable invitationId: UUID
+    ): WorkspaceInvitationResponse = workspaceService.revokeInvitation(jwt, workspaceId, invitationId)
+
     @GetMapping("/invitations/{invitationId}")
     fun invitation(
         @AuthenticationPrincipal jwt: Jwt,
