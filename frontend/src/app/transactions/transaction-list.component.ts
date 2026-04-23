@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 import { AccountService } from '../accounts/account.service';
 import { CategoryService } from '../categories/category.service';
+import { CategoryIconComponent } from '../shared/category-icon.component';
 import { WorkspaceService } from '../workspaces/workspace.service';
 import { Transaction, TransactionFilters, TransactionType } from './transaction.models';
 import { TransactionFormDialogComponent } from './transaction-form-dialog.component';
@@ -30,7 +31,8 @@ import { TransactionService } from './transaction.service';
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule
+    MatSelectModule,
+    CategoryIconComponent
   ],
   template: `
     <section class="page-shell">
@@ -140,6 +142,11 @@ import { TransactionService } from './transaction.service';
                 @for (transaction of transactionsQuery.data()?.items ?? []; track transaction.id) {
                   <div class="table-row transaction-row">
                     <mat-checkbox [checked]="isSelected(transaction.id)" (change)="toggleSelected(transaction.id, $event.checked)" />
+                    <app-category-icon
+                      [icon]="transaction.categoryIcon"
+                      [color]="transaction.categoryColor"
+                      [isDefault]="transaction.categoryIsDefault"
+                    />
                     <div>
                       <strong>{{ transaction.description || label(transaction.type) }}</strong>
                       <span>
@@ -227,7 +234,7 @@ import { TransactionService } from './transaction.service';
       }
 
       .transaction-row {
-        grid-template-columns: auto minmax(220px, 1fr) minmax(120px, auto) auto;
+        grid-template-columns: auto auto minmax(220px, 1fr) minmax(120px, auto) auto;
       }
 
       .transaction-row mat-chip-set {

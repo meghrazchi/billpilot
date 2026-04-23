@@ -20,16 +20,10 @@
         <a routerLink="/workspaces" routerLinkActive="active">Workspace</a>
         <a routerLink="/profile" routerLinkActive="active">Profile</a>
       </nav>
-
-      <div class="sidebar-footer">
-        <a class="quick-action" routerLink="/transactions">+ Add Transaction</a>
-        <button class="text-action" type="button" (click)="authActions.logout()">Logout</button>
-      </div>
     </aside>
 
     <div class="app-body">
       <mat-toolbar class="app-toolbar">
-        <div class="global-search">Search accounts or transactions...</div>
         <span class="toolbar-spacer"></span>
         @if (workspaceService.activeWorkspace(); as activeWorkspace) {
           <mat-form-field class="workspace-select" appearance="outline">
@@ -41,8 +35,31 @@
             </mat-select>
           </mat-form-field>
         }
-        <span class="utility-dot">?</span>
-        <a class="profile-pill" routerLink="/profile">Profile</a>
+        <button class="header-icon-button" type="button" mat-icon-button aria-label="Notifications">
+          <mat-icon>notifications</mat-icon>
+        </button>
+        <button class="header-icon-button" type="button" mat-icon-button aria-label="Help">
+          <mat-icon>help_outline</mat-icon>
+        </button>
+        <button class="profile-button" type="button" mat-button [matMenuTriggerFor]="profileMenu" aria-label="Open profile menu">
+          <mat-icon>account_circle</mat-icon>
+          <span>{{ displayName() }}</span>
+          <mat-icon class="chevron">expand_more</mat-icon>
+        </button>
+        <mat-menu #profileMenu="matMenu" xPosition="before">
+          <a mat-menu-item routerLink="/profile">
+            <mat-icon>person</mat-icon>
+            <span>View profile</span>
+          </a>
+          <a mat-menu-item routerLink="/profile">
+            <mat-icon>settings</mat-icon>
+            <span>Settings</span>
+          </a>
+          <button mat-menu-item type="button" (click)="authActions.logout()">
+            <mat-icon>logout</mat-icon>
+            <span>Logout</span>
+          </button>
+        </mat-menu>
       </mat-toolbar>
 
       <main>

@@ -10,6 +10,9 @@ export interface Transaction {
   type: TransactionType;
   categoryId: string | null;
   categoryName: string | null;
+  categoryIcon: string | null;
+  categoryColor: string | null;
+  categoryIsDefault: boolean | null;
   amount: number;
   currency: string;
   date: string;

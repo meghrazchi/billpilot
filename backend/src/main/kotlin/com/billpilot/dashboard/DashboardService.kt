@@ -1,6 +1,8 @@
 package com.billpilot.dashboard
 
 import com.billpilot.accounts.AccountRepository
+import com.billpilot.accounts.AccountEntryRepository
+import com.billpilot.budgets.BudgetRepository
 import com.billpilot.recurringpayments.InvoiceTemplate
 import com.billpilot.recurringpayments.RecurringRule
 import com.billpilot.recurringpayments.RecurringRuleRepository
@@ -20,12 +22,15 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.util.UUID
 
 @Service
 @Transactional(readOnly = true)
 class DashboardService(
     private val accountRepository: AccountRepository,
+    private val accountEntryRepository: AccountEntryRepository,
+    private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
     private val membershipRepository: WorkspaceMembershipRepository,
@@ -35,11 +40,24 @@ class DashboardService(
         requireMembership(jwt, workspaceId)
         val monthStart = month.atDay(1)
         val monthEnd = month.atEndOfMonth()
+        val previousMonth = month.minusMonths(1)
+        val previousMonthStart = previousMonth.atDay(1)
+        val previousMonthEnd = previousMonth.atEndOfMonth()
         val chartStart = month.minusMonths(5)
         val chartFrom = chartStart.atDay(1)
         val chartTo = monthEnd
         val transactions = transactionRepository.findReportTransactions(workspaceId)
         val monthTransactions = transactions.filter { it.date in monthStart..monthEnd }
+        val previousMonthTransactions = transactions.filter { it.date in previousMonthStart..previousMonthEnd }
+        val monthIncome = monthTransactions.sumByType(TransactionType.INCOME)
+        val monthExpense = monthTransactions.sumByType(TransactionType.EXPENSE)
+        val previousMonthIncome = previousMonthTransactions.sumByType(TransactionType.INCOME)
+        val previousMonthExpense = previousMonthTransactions.sumByType(TransactionType.EXPENSE)
+        val activeAccounts = accountRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId).filter { !it.isArchived }
+        val currencies = activeAccounts.map { it.currency }.distinct()
+        val dashboardCurrency = currencies.singleOrNull() ?: activeAccounts.firstOrNull()?.currency ?: "USD"
+        val totalBalance = balanceAsOf(workspaceId, monthEnd).ifZeroCurrentBalance(workspaceId)
+        val previousMonthTotalBalance = balanceAsOf(workspaceId, previousMonthEnd)
         val chartTransactions = transactions.filter { it.date in chartFrom..chartTo }
         val upcomingBills = recurringRuleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId)
             .filter { !it.isPaused && it.nextRunAt in LocalDate.now()..LocalDate.now().plusDays(14) }
@@ -47,12 +65,17 @@ class DashboardService(
 
         return DashboardSummaryResponse(
             month = month.toString(),
-            totalBalance = accountRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)
-                .filter { !it.isArchived }
-                .sumOf { it.currentBalance }
-                .money(),
-            monthIncome = monthTransactions.sumByType(TransactionType.INCOME),
-            monthExpense = monthTransactions.sumByType(TransactionType.EXPENSE),
+            currency = dashboardCurrency,
+            mixedCurrencies = currencies.size > 1,
+            totalBalance = totalBalance,
+            previousMonthTotalBalance = previousMonthTotalBalance,
+            totalBalanceTrend = trend(totalBalance, previousMonthTotalBalance),
+            monthIncome = monthIncome,
+            monthExpense = monthExpense,
+            previousMonthIncome = previousMonthIncome,
+            previousMonthExpense = previousMonthExpense,
+            monthIncomeTrend = trend(monthIncome, previousMonthIncome),
+            monthExpenseTrend = trend(monthExpense, previousMonthExpense),
             outstandingInvoiceTotal = BigDecimal.ZERO.setScale(2),
             upcomingRecurringTotal = upcomingBills.sumOf { it.amount }.money(),
             recentTransactions = transactions
@@ -70,7 +93,7 @@ class DashboardService(
                     )
                 }
                 .toList(),
-            categoryBreakdown = monthTransactions.toCategoryBreakdown(),
+            categoryBreakdown = monthTransactions.toCategoryBreakdown(workspaceId, month),
             upcomingRecurringBills = upcomingBills,
             notifications = listOf(
                 DashboardNotificationResponse(
@@ -91,6 +114,9 @@ class DashboardService(
             id = id ?: throw IllegalStateException("Transaction ID is missing"),
             accountName = account.name,
             categoryName = category?.name,
+            categoryIcon = category?.icon,
+            categoryColor = category?.color,
+            categoryIsDefault = category?.isDefault,
             type = type,
             amount = amount.money(),
             currency = currency,
@@ -98,17 +124,25 @@ class DashboardService(
             description = description
         )
 
-    private fun List<Transaction>.toCategoryBreakdown(): List<DashboardCategoryBreakdownResponse> {
+    private fun List<Transaction>.toCategoryBreakdown(workspaceId: UUID, month: YearMonth): List<DashboardCategoryBreakdownResponse> {
         val expenses = filter { it.type == TransactionType.EXPENSE && it.category != null }
         val total = expenses.sumOf { it.amount }.money()
+        val budgetsByCategory = budgetRepository.findByWorkspaceIdAndYearAndMonthOrderByCategoryNameAsc(
+            workspaceId,
+            month.year,
+            month.monthValue
+        ).associateBy { it.category.id ?: throw IllegalStateException("Category ID is missing") }
         return expenses
             .groupBy { it.category!! }
             .map { (category, categoryTransactions) ->
+                val categoryId = category.id ?: throw IllegalStateException("Category ID is missing")
                 val amount = categoryTransactions.sumOf { it.amount }.money()
                 DashboardCategoryBreakdownResponse(
-                    categoryId = category.id ?: throw IllegalStateException("Category ID is missing"),
+                    categoryId = categoryId,
                     categoryName = category.name,
                     amount = amount,
+                    plannedAmount = budgetsByCategory[categoryId]?.plannedAmount?.money() ?: BigDecimal.ZERO.setScale(2),
+                    alertThresholdPercent = budgetsByCategory[categoryId]?.alertThresholdPercent,
                     percent = if (total > BigDecimal.ZERO) {
                         amount.multiply(BigDecimal(100)).divide(total, 0, RoundingMode.HALF_UP).toInt()
                     } else {
@@ -151,6 +185,40 @@ class DashboardService(
 
     private fun List<Transaction>.sumByType(type: TransactionType): BigDecimal =
         filter { it.type == type }.sumOf { it.amount }.money()
+
+    private fun balanceAsOf(workspaceId: UUID, date: LocalDate): BigDecimal =
+        accountEntryRepository.sumEntriesUntil(
+            workspaceId,
+            date.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).minusNanos(1)
+        ).money()
+
+    private fun BigDecimal.ifZeroCurrentBalance(workspaceId: UUID): BigDecimal =
+        if (this.compareTo(BigDecimal.ZERO) != 0) {
+            this
+        } else {
+            accountRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)
+                .filter { !it.isArchived }
+                .sumOf { it.currentBalance }
+                .money()
+        }
+
+    private fun trend(current: BigDecimal, previous: BigDecimal): DashboardTrendResponse {
+        if (previous.compareTo(BigDecimal.ZERO) == 0 && current.compareTo(BigDecimal.ZERO) == 0) {
+            return DashboardTrendResponse(label = "No data", direction = "FLAT")
+        }
+        if (previous.compareTo(BigDecimal.ZERO) == 0) {
+            return DashboardTrendResponse(label = "New", direction = "UP")
+        }
+
+        val change = current.subtract(previous)
+            .multiply(BigDecimal(100))
+            .divide(previous, 1, RoundingMode.HALF_UP)
+        val rounded = change.stripTrailingZeros().toPlainString()
+        return DashboardTrendResponse(
+            label = "${if (change > BigDecimal.ZERO) "+" else ""}$rounded%",
+            direction = if (change < BigDecimal.ZERO) "DOWN" else "UP"
+        )
+    }
 
     private fun BigDecimal?.orZero(): BigDecimal = this ?: BigDecimal.ZERO
 

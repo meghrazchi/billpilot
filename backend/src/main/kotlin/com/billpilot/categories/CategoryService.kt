@@ -92,21 +92,19 @@ class CategoryService(
 
     private fun seedDefaults(workspace: Workspace) {
         val workspaceId = workspace.id ?: throw IllegalStateException("Workspace ID is missing")
-        if (categoryRepository.existsByWorkspaceIdAndIsDefaultTrue(workspaceId)) {
-            return
-        }
-
         defaultCategories.forEach { template ->
-            categoryRepository.save(
-                Category(
-                    workspace = workspace,
-                    name = template.name,
-                    type = template.type,
-                    icon = template.icon,
-                    color = template.color,
-                    isDefault = true
+            if (!categoryRepository.existsByWorkspaceIdAndTypeAndNameIgnoreCase(workspaceId, template.type, template.name)) {
+                categoryRepository.save(
+                    Category(
+                        workspace = workspace,
+                        name = template.name,
+                        type = template.type,
+                        icon = template.icon,
+                        color = template.color,
+                        isDefault = true
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -183,12 +181,29 @@ class CategoryService(
         val defaultCategories = listOf(
             DefaultCategory("Salary", CategoryType.INCOME, "payments", "#047857"),
             DefaultCategory("Freelance", CategoryType.INCOME, "work", "#0891b2"),
+            DefaultCategory("Investments", CategoryType.INCOME, "trending_up", "#ca8a04"),
+            DefaultCategory("Refunds", CategoryType.INCOME, "undo", "#2563eb"),
+            DefaultCategory("Interest", CategoryType.INCOME, "percent", "#7c3aed"),
             DefaultCategory("Rent", CategoryType.EXPENSE, "home", "#dc2626"),
+            DefaultCategory("Mortgage", CategoryType.EXPENSE, "real_estate_agent", "#b91c1c"),
             DefaultCategory("Groceries", CategoryType.EXPENSE, "shopping_cart", "#65a30d"),
+            DefaultCategory("Dining", CategoryType.EXPENSE, "restaurant", "#f97316"),
             DefaultCategory("Transport", CategoryType.EXPENSE, "directions_car", "#2563eb"),
+            DefaultCategory("Fuel", CategoryType.EXPENSE, "local_gas_station", "#0891b2"),
             DefaultCategory("Utilities", CategoryType.EXPENSE, "bolt", "#ca8a04"),
+            DefaultCategory("Internet", CategoryType.EXPENSE, "wifi", "#0f766e"),
+            DefaultCategory("Phone", CategoryType.EXPENSE, "smartphone", "#4f46e5"),
             DefaultCategory("Entertainment", CategoryType.EXPENSE, "movie", "#db2777"),
-            DefaultCategory("Healthcare", CategoryType.EXPENSE, "medical_services", "#7c3aed")
+            DefaultCategory("Healthcare", CategoryType.EXPENSE, "medical_services", "#7c3aed"),
+            DefaultCategory("Insurance", CategoryType.EXPENSE, "shield", "#0369a1"),
+            DefaultCategory("Education", CategoryType.EXPENSE, "school", "#9333ea"),
+            DefaultCategory("Travel", CategoryType.EXPENSE, "flight", "#0284c7"),
+            DefaultCategory("Shopping", CategoryType.EXPENSE, "shopping_bag", "#be123c"),
+            DefaultCategory("Subscriptions", CategoryType.EXPENSE, "subscriptions", "#475569"),
+            DefaultCategory("Taxes", CategoryType.EXPENSE, "receipt_long", "#92400e"),
+            DefaultCategory("Pets", CategoryType.EXPENSE, "pets", "#a16207"),
+            DefaultCategory("Gifts", CategoryType.EXPENSE, "redeem", "#c026d3"),
+            DefaultCategory("Personal Care", CategoryType.EXPENSE, "spa", "#db2777")
         )
     }
 }

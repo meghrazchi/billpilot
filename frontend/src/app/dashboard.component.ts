@@ -1,168 +1,671 @@
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { AuthService } from '@auth0/auth0-angular';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
 import { injectQuery } from '@tanstack/angular-query-experimental';
-import { CashFlowChartComponent } from './dashboard/cash-flow-chart.component';
-import {
-  CashFlowPoint,
-  DashboardMetric,
-  SpendingCategory
-} from './dashboard/dashboard.models';
 import { DashboardService } from './dashboard/dashboard.service';
-import { DashboardHeaderComponent } from './dashboard/dashboard-header.component';
-import { DashboardListCardComponent, DashboardListItem } from './dashboard/dashboard-list-card.component';
-import { MetricGridComponent } from './dashboard/metric-grid.component';
-import { SpendingBreakdownComponent } from './dashboard/spending-breakdown.component';
+import { CategoryIconComponent } from './shared/category-icon.component';
 import { WorkspaceService } from './workspaces/workspace.service';
 
 function apiErrorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) {
-      return 'API is not reachable. Start the Kotlin backend on port 8080 and restart Angular if proxy config changed.';
+      return 'API is not reachable. Start the Kotlin backend on port 8080.';
     }
-
     const backendMessage = typeof error.error === 'object' && error.error !== null && 'message' in error.error
       ? String(error.error.message)
       : error.message;
-
     return `API request failed with HTTP ${error.status}: ${backendMessage}`;
   }
-
   return 'API request failed.';
 }
 
 @Component({
   selector: 'app-dashboard',
-  imports: [
-    CashFlowChartComponent,
-    DashboardHeaderComponent,
-    DashboardListCardComponent,
-    FormsModule,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    RouterLink,
-    MetricGridComponent,
-    SpendingBreakdownComponent
-  ],
+  imports: [CurrencyPipe, DatePipe, MatButtonModule, MatCardModule, MatIconModule, RouterLink, CategoryIconComponent],
   template: `
-    <section class="dashboard-shell">
-      <app-dashboard-header
-        [workspace]="workspaceService.activeWorkspace()"
-        [userName]="user()?.name || user()?.email || null"
-      />
-
-      <div class="dashboard-toolbar">
-        <mat-form-field appearance="outline">
-          <mat-label>Month</mat-label>
-          <input matInput type="month" [ngModel]="month()" (ngModelChange)="month.set($event)" />
-        </mat-form-field>
-        <a mat-stroked-button routerLink="/transactions">Transactions</a>
-        <a mat-stroked-button routerLink="/reports">Reports</a>
-      </div>
+    <section class="main-dashboard">
+      <header class="dashboard-head">
+        <div>
+          <h1>Financial Overview</h1>
+          <p>Welcome back, here's what's happening with your accounts today.</p>
+        </div>
+        <div class="head-actions">
+          <button mat-stroked-button type="button">Download Report</button>
+          <button mat-flat-button type="button">Last 30 Days</button>
+        </div>
+      </header>
 
       @if (!activeWorkspaceId()) {
-        <p>Select or create a workspace to view dashboard data.</p>
-      } @else if (summaryQuery.isLoading()) {
-        <p>Loading dashboard...</p>
+        <p class="error">Select or create a workspace to view dashboard data.</p>
       } @else if (summaryQuery.isError()) {
         <p class="error">{{ summaryError() }}</p>
       }
 
-      <app-metric-grid [metrics]="metrics()" />
+      <div class="kpi-grid">
+        @for (metric of metrics(); track metric.label) {
+          <mat-card class="kpi-card" appearance="outlined">
+            <mat-card-content>
+              <div class="kpi-top">
+                <span class="kpi-icon" [class]="metric.icon" [class.trend-negative]="metric.deltaTone === 'negative'">
+                  <mat-icon aria-hidden="true">{{ metric.iconName }}</mat-icon>
+                </span>
+                <small [class]="metric.deltaTone">{{ metric.delta }}</small>
+              </div>
+              <span class="kpi-label">{{ metric.label }}</span>
+              <strong>{{ metric.value | currency:metric.currency:metric.currencyDisplay:'1.0-0' }}</strong>
+            </mat-card-content>
+          </mat-card>
+        }
+      </div>
 
-      <div class="dashboard-grid">
-        <app-cash-flow-chart [points]="cashFlow()" />
-        <app-spending-breakdown [categories]="spendingBreakdown()" />
-        <app-dashboard-list-card
-          title="Outstanding invoices"
-          [subtitle]="outstandingSubtitle()"
-          [items]="invoiceItems()"
-        />
-        <app-dashboard-list-card title="Upcoming recurring bills" [subtitle]="upcomingRecurringSubtitle()" [items]="recurringBillItems()" />
-        <app-dashboard-list-card
-          title="Recent transactions"
-          [subtitle]="recentTransactionsSubtitle()"
-          [items]="transactionItems()"
-        />
-        <app-dashboard-list-card
-          title="Notifications"
-          subtitle="Workspace preview"
-          [items]="notificationItems()"
-        />
+      <div class="content-grid">
+        <mat-card class="cash-card" appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Cash Flow</mat-card-title>
+            <mat-card-subtitle>Income vs Expense over the last 6 months</mat-card-subtitle>
+            <div class="legend">
+              <span><i></i>Income</span>
+              <span><i class="expense"></i>Expense</span>
+            </div>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="bar-chart">
+              <div class="axis-labels">
+                @for (label of cashFlowAxis(); track label) {
+                  <span>{{ label | currency:'USD':'symbol':'1.0-0' }}</span>
+                }
+              </div>
+              <div class="bar-plot">
+                @for (point of cashFlowBars(); track point.month) {
+                  <div class="bar-group">
+                    <div>
+                      <span class="income-bar" [style.height.%]="point.incomeHeight">
+                        <b>{{ point.income | currency:'USD':'symbol':'1.0-0' }}</b>
+                      </span>
+                      <span class="expense-bar" [style.height.%]="point.expenseHeight">
+                        <b>{{ point.expenses | currency:'USD':'symbol':'1.0-0' }}</b>
+                      </span>
+                    </div>
+                    <small>{{ point.label }}</small>
+                  </div>
+                }
+              </div>
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="breakdown-card" appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Spending Breakdown</mat-card-title>
+            <mat-card-subtitle>Categorized monthly usage</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="breakdown-list">
+              @for (category of spendingBreakdown(); track category.name) {
+                <div class="breakdown-row">
+                  <div>
+                    <strong>{{ category.name }}@if (!category.hasBudget) { - Budget Free }</strong>
+                    <span>
+                      {{ category.amount | currency:'USD':'symbol':'1.0-0' }}
+                      @if (category.hasBudget) {
+                        / {{ category.limit | currency:'USD':'symbol':'1.0-0' }}
+                      }
+                    </span>
+                  </div>
+                  <div class="track" [class.threshold-reached]="category.thresholdReached">
+                    <i [style.width.%]="category.percent" [style.background]="category.lineColor"></i>
+                  </div>
+                </div>
+              } @empty {
+                <div class="empty-breakdown">
+                  <strong>No spending data yet</strong>
+                  <span>Add expense transactions with categories to see monthly usage here.</span>
+                </div>
+              }
+            </div>
+            <a mat-stroked-button routerLink="/budgets">View Detailed Budget</a>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="transactions-card" appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Recent Transactions</mat-card-title>
+            <a routerLink="/transactions">See All</a>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="transaction-table">
+              <div class="table-head"><span>Merchant</span><span>Category</span><span>Date</span><span>Amount</span></div>
+              @for (transaction of recentTransactions(); track transaction.id) {
+                <div class="transaction-row">
+                  <div>
+                    <app-category-icon
+                      [icon]="transaction.categoryIcon"
+                      [color]="transaction.categoryColor"
+                      [isDefault]="transaction.categoryIsDefault"
+                    />
+                    <strong>{{ transaction.title }}</strong>
+                  </div>
+                  <span class="pill">{{ transaction.category }}</span>
+                  <span>{{ transaction.date | date:'MMM d, y' }}</span>
+                  <strong [class.positive]="transaction.positive">{{ transaction.amountPrefix }}{{ transaction.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                </div>
+              } @empty {
+                <p>No transactions yet.</p>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        <aside class="right-stack">
+          <mat-card class="bills-card" appearance="outlined">
+            <mat-card-header>
+              <mat-card-title>Upcoming Bills</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              @for (bill of upcomingBills(); track bill.name) {
+                <div class="bill-row">
+                  <span class="bill-logo">{{ bill.name.slice(0, 2).toUpperCase() }}</span>
+                  <div><strong>{{ bill.name }}</strong><span>Due {{ bill.nextRunAt | date:'MMM d' }}</span></div>
+                  <strong>{{ bill.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                </div>
+              } @empty {
+                <p>No upcoming bills.</p>
+              }
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card class="savings-card" appearance="outlined">
+            <mat-card-content>
+              <h3>Automate Savings</h3>
+              <p>You could save up to $2,400/yr by switching to our high-yield account.</p>
+              <a mat-flat-button routerLink="/accounts">Explore Rates</a>
+            </mat-card-content>
+          </mat-card>
+        </aside>
       </div>
     </section>
   `,
-  styles: [
-    `
-      .dashboard-shell {
-        width: min(1200px, 100%);
-        margin: 0 auto;
-        padding: 28px;
+  styles: [`
+    .main-dashboard {
+      width: min(1040px, 100%);
+      margin: 0 auto;
+      padding: 32px 26px;
+    }
+
+    .dashboard-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      margin-bottom: 26px;
+    }
+
+    .dashboard-head h1 {
+      margin: 0;
+      color: #111827;
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .dashboard-head p {
+      margin: 8px 0 0;
+      color: #64748b;
+      font-size: 15px;
+    }
+
+    .head-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .head-actions .mat-mdc-unelevated-button {
+      --mdc-filled-button-container-color: #003366;
+      --mdc-filled-button-label-text-color: #ffffff;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card mat-card-content {
+      min-height: 128px;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    .kpi-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .kpi-icon {
+      width: 30px;
+      height: 30px;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 7px;
+      background: #eef4ff;
+      color: #003366;
+    }
+
+    .kpi-icon mat-icon {
+      width: 20px;
+      height: 20px;
+      font-size: 20px;
+      line-height: 20px;
+    }
+
+    .kpi-icon.income {
+      background: #eef4ff;
+      color: #007aff;
+    }
+
+    .kpi-icon.expense {
+      background: #eef4ff;
+      color: #007aff;
+    }
+
+    .kpi-icon.trend-negative {
+      background: #ffe5df;
+      color: #dc2626;
+    }
+
+    .kpi-icon.balance.trend-negative {
+      background: #fee2e2;
+      color: #dc2626;
+    }
+
+    .kpi-icon.invoice {
+      background: #ffecdf;
+      color: #592300;
+    }
+
+    .kpi-top small {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #eef4ff;
+      color: #003366;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .kpi-top small.negative {
+      background: #ffe5df;
+      color: #dc2626;
+    }
+
+    .kpi-top small.warning {
+      background: #ffecdf;
+      color: #592300;
+    }
+
+    .kpi-label {
+      color: #64748b;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .kpi-card strong {
+      color: #111827;
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+      gap: 20px;
+    }
+
+    .cash-card {
+      min-height: 354px;
+    }
+
+    .cash-card mat-card-header,
+    .transactions-card mat-card-header {
+      position: relative;
+    }
+
+    .legend {
+      position: absolute;
+      right: 20px;
+      top: 26px;
+      display: flex;
+      gap: 14px;
+      color: #334155;
+      font-size: 12px;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #003366;
+    }
+
+    .legend i.expense {
+      background: #0067d8;
+    }
+
+    .bar-chart {
+      height: 230px;
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr);
+      gap: 14px;
+      padding: 16px 10px 0 0;
+    }
+
+    .axis-labels {
+      height: 178px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-top: 2px;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .bar-plot {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      align-items: end;
+      gap: 16px;
+      border-left: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+      padding-left: 14px;
+    }
+
+    .bar-group {
+      display: grid;
+      gap: 14px;
+      justify-items: center;
+    }
+
+    .bar-group > div {
+      height: 160px;
+      display: flex;
+      align-items: end;
+      gap: 8px;
+    }
+
+    .bar-group span {
+      position: relative;
+      width: 24px;
+      min-height: 18px;
+      background: #0065d4;
+    }
+
+    .bar-group b {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 5px);
+      transform: translateX(-50%);
+      color: #334155;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .bar-group .expense-bar {
+      background: #0074f0;
+    }
+
+    .bar-group small {
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .breakdown-list {
+      display: grid;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .empty-breakdown {
+      min-height: 148px;
+      display: grid;
+      place-content: center;
+      gap: 6px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      text-align: center;
+    }
+
+    .empty-breakdown strong {
+      color: #111827;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .empty-breakdown span {
+      color: #64748b;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .breakdown-row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .breakdown-row > div:first-child {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: #334155;
+      font-size: 13px;
+    }
+
+    .breakdown-row span {
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .track {
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+
+    .track.threshold-reached {
+      background: #fee2e2;
+    }
+
+    .track i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+    }
+
+    .transactions-card {
+      min-height: 382px;
+    }
+
+    .transactions-card mat-card-header a {
+      position: absolute;
+      right: 20px;
+      top: 22px;
+      color: #003366;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .transaction-table {
+      display: grid;
+      gap: 16px;
+    }
+
+    .table-head,
+    .transaction-row {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr 0.75fr 0.7fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .table-head {
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .transaction-row {
+      color: #334155;
+      font-size: 13px;
+    }
+
+    .transaction-row > div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pill {
+      justify-self: start;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #eef4ff;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .transaction-row strong:last-child {
+      color: #111827;
+      text-align: right;
+    }
+
+    .transaction-row strong.positive {
+      color: #0065d4;
+    }
+
+    .right-stack {
+      display: grid;
+      gap: 20px;
+      align-content: start;
+    }
+
+    .bills-card mat-card-content {
+      display: grid;
+      gap: 12px;
+    }
+
+    .bill-row {
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 14px;
+      border-radius: 6px;
+      background: #f1f5fb;
+    }
+
+    .bill-logo {
+      display: grid;
+      place-items: center;
+      color: #0065d4;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .bill-row strong,
+    .bill-row span {
+      display: block;
+    }
+
+    .bill-row span {
+      color: #64748b;
+      font-size: 12px;
+    }
+
+    .savings-card {
+      background: #003366;
+      color: #fff;
+    }
+
+    .savings-card h3,
+    .savings-card p {
+      color: inherit;
+    }
+
+    .savings-card h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .savings-card p {
+      margin: 0 0 18px;
+      color: #bfdbfe;
+      line-height: 1.45;
+    }
+
+    .savings-card .mat-mdc-unelevated-button {
+      --mdc-filled-button-container-color: #ffffff;
+      --mdc-filled-button-label-text-color: #003366;
+    }
+
+    .error {
+      color: #b91c1c;
+    }
+
+    @media (max-width: 980px) {
+      .kpi-grid,
+      .content-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .main-dashboard {
+        padding: 18px;
       }
 
-      .dashboard-grid {
-        display: grid;
-        grid-template-columns: 1.4fr 1fr;
-        gap: 14px;
+      .dashboard-head,
+      .head-actions {
+        flex-direction: column;
       }
 
-      .dashboard-toolbar {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 10px;
-        margin-bottom: 14px;
+      .kpi-grid,
+      .content-grid,
+      .table-head,
+      .transaction-row {
+        grid-template-columns: 1fr;
       }
-
-      .dashboard-toolbar mat-form-field {
-        width: 180px;
-      }
-
-      .error {
-        color: #b91c1c;
-      }
-
-      @media (max-width: 980px) {
-        .dashboard-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-
-      @media (max-width: 700px) {
-        .dashboard-shell {
-          padding: 16px;
-        }
-
-        .dashboard-grid,
-        .dashboard-toolbar {
-          align-items: stretch;
-          flex-direction: column;
-          grid-template-columns: 1fr;
-        }
-
-        .dashboard-toolbar mat-form-field {
-          width: 100%;
-        }
-
-        .dashboard-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-    `
-  ]
+    }
+  `]
 })
 export class DashboardComponent {
-  readonly auth = inject(AuthService);
   readonly workspaceService = inject(WorkspaceService);
   readonly dashboardService = inject(DashboardService);
-  readonly user = toSignal(this.auth.user$);
   readonly month = signal(this.currentMonth());
   readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
 
@@ -176,104 +679,134 @@ export class DashboardComponent {
 
   readonly summaryError = computed(() => apiErrorMessage(this.summaryQuery.error()));
 
-  readonly metrics = computed<DashboardMetric[]>(() => {
+  readonly metrics = computed(() => {
     const summary = this.summaryQuery.data();
+    const balanceDelta = this.trendDisplay(summary?.totalBalanceTrend);
+    const incomeDelta = this.trendDisplay(summary?.monthIncomeTrend);
+    const expenseDelta = this.trendDisplay(summary?.monthExpenseTrend);
     return [
       {
-        label: 'Total balance',
+        label: 'Total Balance',
         value: summary?.totalBalance ?? 0,
-        delta: 'Across active accounts',
-        tone: 'neutral'
+        delta: balanceDelta.label,
+        deltaTone: balanceDelta.tone,
+        icon: 'balance',
+        iconName: balanceDelta.icon,
+        currency: this.dashboardCurrency(),
+        currencyDisplay: this.dashboardCurrencyDisplay()
       },
       {
-        label: 'Monthly income',
+        label: 'Monthly Income',
         value: summary?.monthIncome ?? 0,
-        delta: `${this.month()} income transactions`,
-        tone: 'positive'
+        delta: incomeDelta.label,
+        deltaTone: incomeDelta.tone,
+        icon: 'income',
+        iconName: incomeDelta.icon,
+        currency: this.dashboardCurrency(),
+        currencyDisplay: this.dashboardCurrencyDisplay()
       },
       {
-        label: 'Monthly expenses',
+        label: 'Monthly Expenses',
         value: summary?.monthExpense ?? 0,
-        delta: summary && summary.monthIncome > 0 ? `${Math.round((summary.monthExpense / summary.monthIncome) * 100)}% of income` : 'No income this month',
-        tone: 'neutral'
+        delta: expenseDelta.label,
+        deltaTone: expenseDelta.tone,
+        icon: 'expense',
+        iconName: expenseDelta.icon,
+        currency: this.dashboardCurrency(),
+        currencyDisplay: this.dashboardCurrencyDisplay()
       },
       {
-        label: 'Outstanding invoices',
+        label: 'Outstanding Invoices',
         value: summary?.outstandingInvoiceTotal ?? 0,
-        delta: 'Invoice module pending',
-        tone: 'warning'
+        delta: 'Awaiting payment',
+        deltaTone: 'warning',
+        icon: 'invoice',
+        iconName: 'description',
+        currency: this.dashboardCurrency(),
+        currencyDisplay: this.dashboardCurrencyDisplay()
       }
     ];
   });
 
-  readonly cashFlow = computed<CashFlowPoint[]>(() =>
-    (this.summaryQuery.data()?.cashFlowSeries ?? []).map((point) => ({
-      month: new Date(`${point.month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short' }),
-      income: point.income,
-      expenses: point.expenses
-    }))
+  readonly dashboardCurrency = computed(() => this.summaryQuery.data()?.currency ?? 'USD');
+  readonly dashboardCurrencyDisplay = computed(() => this.summaryQuery.data()?.mixedCurrencies ? 'code' : 'symbol');
+
+  readonly cashFlowBars = computed(() => {
+    const rows = this.summaryQuery.data()?.cashFlowSeries ?? [];
+    const max = this.cashFlowMax();
+    return rows.map((row) => ({
+      label: new Date(`${row.month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short' }),
+      month: row.month,
+      income: row.income,
+      expenses: row.expenses,
+      incomeHeight: Math.max(14, (row.income / max) * 100),
+      expenseHeight: Math.max(14, (row.expenses / max) * 100)
+    }));
+  });
+
+  readonly cashFlowMax = computed(() => {
+    const rows = this.summaryQuery.data()?.cashFlowSeries ?? [];
+    const max = Math.max(1, ...rows.flatMap((row) => [row.income, row.expenses]));
+    return Math.ceil(max / 1000) * 1000;
+  });
+
+  readonly cashFlowAxis = computed(() => {
+    const max = this.cashFlowMax();
+    return [max, Math.round(max * 0.75), Math.round(max * 0.5), Math.round(max * 0.25), 0];
+  });
+
+  readonly spendingBreakdown = computed(() =>
+    (this.summaryQuery.data()?.categoryBreakdown ?? []).slice(0, 4).map((category) => {
+      const budgetPercent = category.plannedAmount > 0
+        ? Math.round((category.amount / category.plannedAmount) * 100)
+        : category.percent;
+      const threshold = category.alertThresholdPercent ?? 100;
+      const thresholdReached = category.plannedAmount > 0 && budgetPercent >= threshold;
+
+      return {
+        name: category.categoryName,
+        amount: category.amount,
+        hasBudget: category.plannedAmount > 0,
+        limit: category.plannedAmount > 0 ? category.plannedAmount : category.amount,
+        percent: category.plannedAmount > 0 ? Math.min(100, budgetPercent) : 100,
+        thresholdReached,
+        lineColor: category.plannedAmount > 0
+          ? thresholdReached ? '#dc2626' : '#007aff'
+          : '#94a3b8'
+      };
+    })
   );
 
-  readonly spendingBreakdown = computed<SpendingCategory[]>(() =>
-    (this.summaryQuery.data()?.categoryBreakdown ?? []).map((category) => ({
-      label: category.categoryName,
-      value: category.amount,
-      color: category.color ?? '#2563eb'
-    }))
-  );
-
-  readonly outstandingSubtitle = computed(() => `${this.formatCurrency(this.summaryQuery.data()?.outstandingInvoiceTotal ?? 0)} open`);
-  readonly upcomingRecurringSubtitle = computed(() => `${this.formatCurrency(this.summaryQuery.data()?.upcomingRecurringTotal ?? 0)} due in next 14 days`);
-  readonly recentTransactionsSubtitle = computed(() => `${this.summaryQuery.data()?.recentTransactions.length ?? 0} latest posted items`);
-
-  readonly invoiceItems = computed<DashboardListItem[]>(() => [
-    {
-      title: 'Invoice module',
-      subtitle: 'Outstanding invoices will populate here',
-      amount: this.summaryQuery.data()?.outstandingInvoiceTotal ?? 0
-    }
-  ]);
-
-  readonly recurringBillItems = computed<DashboardListItem[]>(() =>
-    (this.summaryQuery.data()?.upcomingRecurringBills ?? []).map((bill) => ({
-      title: bill.name,
-      subtitle: `${bill.targetType.toLowerCase()} · ${this.formatDate(bill.nextRunAt)}`,
-      amount: bill.amount
-    }))
-  );
-
-  readonly transactionItems = computed<DashboardListItem[]>(() =>
-    (this.summaryQuery.data()?.recentTransactions ?? []).map((transaction) => ({
+  readonly recentTransactions = computed(() =>
+    (this.summaryQuery.data()?.recentTransactions ?? []).slice(0, 4).map((transaction) => ({
+      id: transaction.id,
       title: transaction.description || transaction.accountName,
-      subtitle: `${transaction.categoryName ?? transaction.type.toLowerCase()} · ${this.formatDate(transaction.date)}`,
+      category: transaction.categoryName ?? transaction.type,
+      date: transaction.date,
       amount: transaction.amount,
       amountPrefix: transaction.type === 'INCOME' ? '+' : transaction.type === 'EXPENSE' ? '-' : '',
-      positive: transaction.type === 'INCOME'
+      positive: transaction.type === 'INCOME',
+      categoryIcon: transaction.categoryIcon,
+      categoryColor: transaction.categoryColor,
+      categoryIsDefault: transaction.categoryIsDefault
     }))
   );
 
-  readonly notificationItems = computed<DashboardListItem[]>(() =>
-    (this.summaryQuery.data()?.notifications ?? []).map((notification) => ({
-      title: notification.title,
-      subtitle: notification.message,
-      amount: 0
-    }))
-  );
-
-  private formatDate(value: string): string {
-    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(value));
-  }
-
-  private formatCurrency(value: number): string {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 0
-    }).format(value);
-  }
+  readonly upcomingBills = computed(() => this.summaryQuery.data()?.upcomingRecurringBills.slice(0, 3) ?? []);
 
   private currentMonth(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  private trendDisplay(trend?: { label: string; direction: 'UP' | 'DOWN' | 'FLAT' }): { label: string; tone: 'positive' | 'negative' | 'neutral'; icon: 'trending_up' | 'trending_down' } {
+    if (!trend || trend.direction === 'FLAT') {
+      return { label: trend?.label ?? 'No data', tone: 'neutral', icon: 'trending_up' };
+    }
+    return {
+      label: trend.label,
+      tone: trend.direction === 'DOWN' ? 'negative' : 'positive',
+      icon: trend.direction === 'DOWN' ? 'trending_down' : 'trending_up'
+    };
   }
 }

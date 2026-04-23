@@ -7,9 +7,17 @@ import java.util.UUID
 
 data class DashboardSummaryResponse(
     val month: String,
+    val currency: String,
+    val mixedCurrencies: Boolean,
     val totalBalance: BigDecimal,
+    val previousMonthTotalBalance: BigDecimal,
+    val totalBalanceTrend: DashboardTrendResponse,
     val monthIncome: BigDecimal,
     val monthExpense: BigDecimal,
+    val previousMonthIncome: BigDecimal,
+    val previousMonthExpense: BigDecimal,
+    val monthIncomeTrend: DashboardTrendResponse,
+    val monthExpenseTrend: DashboardTrendResponse,
     val outstandingInvoiceTotal: BigDecimal,
     val upcomingRecurringTotal: BigDecimal,
     val recentTransactions: List<DashboardTransactionResponse>,
@@ -19,10 +27,18 @@ data class DashboardSummaryResponse(
     val notifications: List<DashboardNotificationResponse>
 )
 
+data class DashboardTrendResponse(
+    val label: String,
+    val direction: String
+)
+
 data class DashboardTransactionResponse(
     val id: UUID,
     val accountName: String,
     val categoryName: String?,
+    val categoryIcon: String?,
+    val categoryColor: String?,
+    val categoryIsDefault: Boolean?,
     val type: TransactionType,
     val amount: BigDecimal,
     val currency: String,
@@ -40,6 +56,8 @@ data class DashboardCategoryBreakdownResponse(
     val categoryId: UUID,
     val categoryName: String,
     val amount: BigDecimal,
+    val plannedAmount: BigDecimal,
+    val alertThresholdPercent: Int?,
     val percent: Int,
     val color: String?
 )

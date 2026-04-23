@@ -7,10 +7,11 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Category, CategoryType } from './category.models';
 import { CategoryFormDialogComponent, CategoryFormDialogResult } from './category-form-dialog.component';
 import { CategoryService } from './category.service';
+import { CategoryIconComponent } from '../shared/category-icon.component';
 
 @Component({
   selector: 'app-category-settings',
-  imports: [NgTemplateOutlet, MatButtonModule, MatCardModule, MatChipsModule, MatDialogModule],
+  imports: [NgTemplateOutlet, MatButtonModule, MatCardModule, MatChipsModule, MatDialogModule, CategoryIconComponent],
   template: `
     <section class="page-shell">
       <div class="categories-layout">
@@ -54,7 +55,7 @@ import { CategoryService } from './category.service';
 
         <ng-template #categoryRow let-category="category">
           <div class="category-row" [class.archived]="category.isArchived">
-            <span class="category-icon" [style.background]="category.color">{{ initials(category.icon) }}</span>
+            <app-category-icon [icon]="category.icon" [color]="category.color" [isDefault]="category.isDefault" />
             <div>
               <strong>{{ category.name }}</strong>
               <span>{{ category.isDefault ? 'Default' : 'Custom' }} · {{ category.usageCount }} uses</span>
@@ -116,18 +117,6 @@ import { CategoryService } from './category.service';
         font-size: 0.82rem;
       }
 
-      .category-icon {
-        align-items: center;
-        border-radius: 999px;
-        color: white;
-        display: inline-flex;
-        font-size: 0.72rem;
-        font-weight: 700;
-        height: 34px;
-        justify-content: center;
-        width: 34px;
-      }
-
       .row-actions {
         display: flex;
         justify-content: flex-end;
@@ -170,14 +159,5 @@ export class CategorySettingsComponent {
 
   archive(category: Category): void {
     this.categoryService.archiveCategoryMutation.mutate(category.id);
-  }
-
-  initials(icon: string): string {
-    return icon
-      .split('_')
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
   }
 }

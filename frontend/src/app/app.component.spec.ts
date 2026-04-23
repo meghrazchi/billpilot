@@ -28,7 +28,8 @@ describe('AppComponent', () => {
         {
           provide: AuthService,
           useValue: {
-            isAuthenticated$: of(false)
+            isAuthenticated$: of(false),
+            user$: of(null)
           }
         },
         {
