@@ -71,8 +71,6 @@ const months = [
 
         @if ((summaryQuery.data()?.overBudgetCount ?? 0) > 0) {
           <p class="error">{{ summaryQuery.data()?.overBudgetCount }} categories are over budget.</p>
-        } @else if ((summaryQuery.data()?.thresholdExceededCount ?? 0) > 0) {
-          <p class="error">{{ summaryQuery.data()?.thresholdExceededCount }} categories crossed their alert threshold.</p>
         }
 
         <div class="summary-grid">
@@ -100,7 +98,15 @@ const months = [
           @for (budget of budgetsQuery.data() ?? []; track budget.id) {
             <mat-card class="budget-card" appearance="outlined" [class.over-budget]="budget.isOverBudget">
               <mat-card-header>
-                <mat-card-title>{{ budget.categoryName }}</mat-card-title>
+                <mat-card-title>
+                  <span>{{ budget.categoryName }}</span>
+                  @if (budget.isThresholdExceeded && !budget.isOverBudget) {
+                    <span class="threshold-tag">Threshold reached</span>
+                  }
+                  @if (budget.isOverBudget) {
+                    <span class="threshold-tag over">Over budget</span>
+                  }
+                </mat-card-title>
                 <mat-card-subtitle>
                   {{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} of
                   {{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }}
@@ -142,7 +148,15 @@ const months = [
                 <div class="table-row budget-row">
                   <div>
                     <strong>{{ budget.categoryName }}</strong>
-                    <span>Threshold {{ budget.alertThresholdPercent }}%</span>
+                    <span>
+                      Threshold {{ budget.alertThresholdPercent }}%
+                      @if (budget.isThresholdExceeded && !budget.isOverBudget) {
+                        <em class="threshold-inline">Threshold reached</em>
+                      }
+                      @if (budget.isOverBudget) {
+                        <em class="threshold-inline over">Over budget</em>
+                      }
+                    </span>
                   </div>
                   <span>{{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }} planned</span>
                   <span>{{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} actual</span>
@@ -198,6 +212,42 @@ const months = [
 
       .budget-card.over-budget {
         border-color: #fca5a5;
+      }
+
+      .budget-card mat-card-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .threshold-tag,
+      .threshold-inline {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        background: #fff7ed;
+        color: #c2410c;
+        font-size: 0.68rem;
+        font-style: normal;
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .threshold-tag {
+        padding: 4px 8px;
+      }
+
+      .threshold-inline {
+        margin-left: 8px;
+        padding: 3px 7px;
+      }
+
+      .threshold-tag.over,
+      .threshold-inline.over {
+        background: #fef2f2;
+        color: #b91c1c;
       }
 
       .budget-meta {
