@@ -679,12 +679,36 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
       }
 
       .icon-action {
+        --mdc-icon-button-state-layer-size: 36px;
+        --mdc-icon-button-icon-size: 18px;
         width: 36px;
         height: 36px;
+        min-width: 36px;
+        padding: 0;
         border: 1px solid #dbe3ef;
         border-radius: 10px;
         background: #ffffff;
         color: #334155;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .icon-action mat-icon {
+        width: 18px;
+        height: 18px;
+        font-size: 18px;
+        line-height: 18px;
+        margin: 0;
+      }
+
+      .icon-action:disabled {
+        opacity: 0.5;
+      }
+
+      .icon-action:not(:disabled):hover {
+        background: #f8fafc;
       }
 
       .empty-state {
@@ -753,8 +777,8 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
       }
 
       .activity-icon {
-        width: 28px;
-        height: 28px;
+        width: 10px;
+        height: 10px;
         border-radius: 999px;
         display: inline-flex;
         align-items: center;
