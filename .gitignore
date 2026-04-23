@@ -3,6 +3,7 @@ target/
 backend/target/
 backend/build/
 backend/.gradle/
+backend/.gradle-home/
 
 # Frontend build/deps output
 frontend/node_modules/

@@ -7,6 +7,7 @@ import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
+import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpStatus
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.security.oauth2.jwt.Jwt
@@ -32,6 +33,13 @@ class RecurringService(
     fun list(jwt: Jwt, workspaceId: UUID): List<RecurringRuleResponse> {
         requireMembership(jwt, workspaceId)
         return ruleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId).map { it.toResponse() }
+    }
+
+    @Transactional(readOnly = true)
+    fun listRuns(jwt: Jwt, workspaceId: UUID, limit: Int): List<WorkspaceRecurringRunResponse> {
+        requireMembership(jwt, workspaceId)
+        val page = PageRequest.of(0, limit.coerceIn(1, 100))
+        return runRepository.findByWorkspaceIdOrderByRunAtDesc(workspaceId, page).map { it.toWorkspaceResponse() }
     }
 
     @Transactional
@@ -99,6 +107,13 @@ class RecurringService(
         val rule = requireRule(workspaceId, ruleId)
         runRule(rule, manual = true)
         return rule.toResponse()
+    }
+
+    @Transactional
+    fun delete(jwt: Jwt, workspaceId: UUID, ruleId: UUID) {
+        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val rule = requireRule(workspaceId, ruleId)
+        ruleRepository.delete(rule)
     }
 
     @Scheduled(fixedDelayString = "\${app.recurring.scheduler-delay-ms:60000}")
@@ -239,6 +254,16 @@ class RecurringService(
             id = id ?: throw IllegalStateException("Recurring run ID is missing"),
             status = status,
             targetId = targetId,
+            message = message,
+            runAt = runAt
+        )
+
+    private fun RecurringRuleRun.toWorkspaceResponse(): WorkspaceRecurringRunResponse =
+        WorkspaceRecurringRunResponse(
+            id = id ?: throw IllegalStateException("Recurring run ID is missing"),
+            ruleId = recurringRule.id ?: throw IllegalStateException("Recurring rule ID is missing"),
+            ruleName = recurringRule.name,
+            status = status,
             message = message,
             runAt = runAt
         )

@@ -53,3 +53,12 @@ data class RecurringRunResponse(
     val message: String?,
     val runAt: Instant
 )
+
+data class WorkspaceRecurringRunResponse(
+    val id: UUID,
+    val ruleId: UUID,
+    val ruleName: String,
+    val status: RecurringRunStatus,
+    val message: String?,
+    val runAt: Instant
+)

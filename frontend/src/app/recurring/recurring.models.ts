@@ -30,6 +30,15 @@ export interface RecurringRun {
   runAt: string;
 }
 
+export interface WorkspaceRecurringRun {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  status: RecurringRunStatus;
+  message: string | null;
+  runAt: string;
+}
+
 export interface RecurringRule {
   id: string;
   tenantId: string;

@@ -7,7 +7,6 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 import { DashboardService } from './dashboard/dashboard.service';
-import { CategoryIconComponent } from './shared/category-icon.component';
 import { WorkspaceService } from './workspaces/workspace.service';
 
 function apiErrorMessage(error: unknown): string {
@@ -25,7 +24,7 @@ function apiErrorMessage(error: unknown): string {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CurrencyPipe, DatePipe, MatButtonModule, MatCardModule, MatIconModule, RouterLink, CategoryIconComponent],
+  imports: [CurrencyPipe, DatePipe, MatButtonModule, MatCardModule, MatIconModule, RouterLink],
   template: `
     <section class="main-dashboard">
       <header class="dashboard-head">
