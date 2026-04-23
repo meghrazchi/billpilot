@@ -144,20 +144,29 @@ function apiErrorMessage(error: unknown): string {
           </mat-card-header>
           <mat-card-content>
             <div class="transaction-table">
-              <div class="table-head"><span>Merchant</span><span>Category</span><span>Date</span><span>Amount</span></div>
+              <div class="table-head"><span>Merchant</span><span>Category</span><span>Date</span><span class="amount-head">Amount</span></div>
               @for (transaction of recentTransactions(); track transaction.id) {
                 <div class="transaction-row">
-                  <div>
-                    <app-category-icon
-                      [icon]="transaction.categoryIcon"
-                      [color]="transaction.categoryColor"
-                      [isDefault]="transaction.categoryIsDefault"
-                    />
-                    <strong>{{ transaction.title }}</strong>
+                  <div class="merchant-cell">
+                    <span class="merchant-icon" [style.background]="txIconBg(transaction)" [style.color]="txIconFg(transaction)">
+                      <mat-icon aria-hidden="true">{{ txIcon(transaction) }}</mat-icon>
+                    </span>
+                    <div class="merchant-text">
+                      <strong class="merchant-title">{{ transaction.title }}</strong>
+                      <span class="merchant-meta">{{ transaction.accountName }}</span>
+                    </div>
                   </div>
-                  <span class="pill">{{ transaction.category }}</span>
+                  <span class="pill category-pill" [style.background]="txCategoryBg(transaction)" [style.color]="txCategoryFg(transaction)">
+                    {{ transaction.category }}
+                  </span>
                   <span>{{ transaction.date | date:'MMM d, y' }}</span>
-                  <strong [class.positive]="transaction.positive">{{ transaction.amountPrefix }}{{ transaction.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                  <strong
+                    class="amount"
+                    [class.credit]="transaction.type === 'INCOME'"
+                    [class.debit]="transaction.type === 'EXPENSE'"
+                  >
+                    {{ transaction.amountPrefix }}{{ transaction.amount | currency:transaction.currency:dashboardCurrencyDisplay():'1.0-0' }}
+                  </strong>
                 </div>
               } @empty {
                 <div class="empty-panel transactions-empty">
@@ -554,11 +563,53 @@ function apiErrorMessage(error: unknown): string {
       font-size: 13px;
     }
 
-    .transaction-row > div {
+    .amount-head {
+      text-align: right;
+    }
+
+    .merchant-cell {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       min-width: 0;
+    }
+
+    .merchant-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+
+    .merchant-icon mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
+
+    .merchant-text {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .merchant-title {
+      color: #0f172a;
+      font-weight: 900;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .merchant-meta {
+      color: #64748b;
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .pill {
@@ -569,15 +620,28 @@ function apiErrorMessage(error: unknown): string {
       color: #64748b;
       font-size: 11px;
       font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
     }
 
-    .transaction-row strong:last-child {
-      color: #111827;
+    .category-pill {
+      background: rgba(0, 51, 102, 0.12);
+      color: #003366;
+    }
+
+    .amount {
       text-align: right;
+      color: #0f172a;
+      font-weight: 900;
+      white-space: nowrap;
     }
 
-    .transaction-row strong.positive {
-      color: #0065d4;
+    .amount.credit {
+      color: #007aff;
+    }
+
+    .amount.debit {
+      color: #dc2626;
     }
 
     .right-stack {
@@ -829,11 +893,13 @@ export class DashboardComponent {
     (this.summaryQuery.data()?.recentTransactions ?? []).slice(0, 4).map((transaction) => ({
       id: transaction.id,
       title: transaction.description || transaction.accountName,
+      accountName: transaction.accountName,
       category: transaction.categoryName ?? transaction.type,
       date: transaction.date,
       amount: transaction.amount,
+      currency: transaction.currency,
+      type: transaction.type,
       amountPrefix: transaction.type === 'INCOME' ? '+' : transaction.type === 'EXPENSE' ? '-' : '',
-      positive: transaction.type === 'INCOME',
       categoryIcon: transaction.categoryIcon,
       categoryColor: transaction.categoryColor,
       categoryIsDefault: transaction.categoryIsDefault
@@ -856,5 +922,33 @@ export class DashboardComponent {
       tone: trend.direction === 'DOWN' ? 'negative' : 'positive',
       icon: trend.direction === 'DOWN' ? 'trending_down' : 'trending_up'
     };
+  }
+
+  txIcon(transaction: { type: 'INCOME' | 'EXPENSE' | 'TRANSFER'; categoryIcon: string | null; categoryIsDefault: boolean | null }): string {
+    if (transaction.categoryIsDefault === false) {
+      return 'account_balance_wallet';
+    }
+    if (transaction.categoryIcon) {
+      return transaction.categoryIcon;
+    }
+    return transaction.type === 'TRANSFER' ? 'swap_horiz' : 'account_balance_wallet';
+  }
+
+  txIconBg(transaction: { categoryColor: string | null }): string {
+    const base = transaction.categoryColor ?? '#003366';
+    return `${base}1f`;
+  }
+
+  txIconFg(transaction: { categoryColor: string | null }): string {
+    return transaction.categoryColor ?? '#003366';
+  }
+
+  txCategoryBg(transaction: { categoryColor: string | null }): string {
+    const base = transaction.categoryColor ?? '#003366';
+    return `${base}1f`;
+  }
+
+  txCategoryFg(transaction: { categoryColor: string | null }): string {
+    return transaction.categoryColor ?? '#003366';
   }
 }
