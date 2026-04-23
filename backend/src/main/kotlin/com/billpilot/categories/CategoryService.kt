@@ -1,7 +1,10 @@
 package com.billpilot.categories
 
+import com.billpilot.accounts.AccountRepository
+import com.billpilot.budgets.BudgetRepository
 import com.billpilot.workspaces.Workspace
 import com.billpilot.transactions.TransactionRepository
+import com.billpilot.transactions.TransactionType
 import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
@@ -11,13 +14,18 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
+import java.time.YearMonth
 import java.util.UUID
 
 @Service
 class CategoryService(
     private val categoryRepository: CategoryRepository,
     private val transactionRepository: TransactionRepository,
+    private val budgetRepository: BudgetRepository,
+    private val accountRepository: AccountRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val membershipRepository: WorkspaceMembershipRepository
 ) {
@@ -49,6 +57,7 @@ class CategoryService(
             Category(
                 workspace = workspace,
                 name = name,
+                description = request.description?.trim()?.takeIf { it.isNotBlank() },
                 type = request.type,
                 icon = request.icon.trimRequired("Category icon is required"),
                 color = request.color.color()
@@ -66,6 +75,7 @@ class CategoryService(
         }
 
         category.name = name
+        category.description = request.description?.trim()?.takeIf { it.isNotBlank() }
         category.type = request.type
         category.icon = request.icon.trimRequired("Category icon is required")
         category.color = request.color.color()
@@ -90,6 +100,75 @@ class CategoryService(
             .map { it.toResponse() }
     }
 
+    @Transactional(readOnly = true)
+    fun insights(jwt: Jwt, workspaceId: UUID, month: YearMonth, months: Int): CategoryInsightsResponse {
+        requireMembership(jwt, workspaceId)
+        val workspace = workspaceRepository.findById(workspaceId)
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
+        seedDefaults(workspace)
+        val monthEnd = month.atEndOfMonth()
+        val startMonth = month.minusMonths((months - 1).toLong())
+        val from = startMonth.atDay(1)
+        val to = monthEnd
+
+        val activeAccounts = accountRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId).filter { !it.isArchived }
+        val currencies = activeAccounts.map { it.currency }.distinct()
+        val currency = currencies.singleOrNull() ?: activeAccounts.firstOrNull()?.currency ?: "USD"
+
+        val budgetsByCategory = budgetRepository.findByWorkspaceIdAndYearAndMonthOrderByCategoryNameAsc(
+            workspaceId,
+            month.year,
+            month.monthValue
+        ).associateBy { it.category.id ?: throw IllegalStateException("Category ID is missing") }
+
+        val transactions = transactionRepository.findReportTransactions(workspaceId)
+            .filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
+            .filter { it.category != null }
+
+        val totalsByCategoryMonthType: Map<Triple<UUID, YearMonth, TransactionType>, BigDecimal> = transactions
+            .groupBy {
+                Triple(
+                    it.category!!.id ?: throw IllegalStateException("Category ID is missing"),
+                    YearMonth.from(it.date),
+                    it.type
+                )
+            }
+            .mapValues { (_, txns) -> txns.sumOf { it.amount }.money() }
+
+        val categories = categoryRepository.findByWorkspaceIdOrderByTypeAscNameAsc(workspaceId)
+            .filter { !it.isArchived }
+
+        val monthSequence = generateSequence(startMonth) { it.plusMonths(1) }.take(months).toList()
+
+        val items = categories.map { category ->
+            val categoryId = category.id ?: throw IllegalStateException("Category ID is missing")
+            val txnType = if (category.type == CategoryType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+
+            val monthTotal = totalsByCategoryMonthType[Triple(categoryId, month, txnType)] ?: BigDecimal.ZERO
+            val average = monthSequence
+                .map { totalsByCategoryMonthType[Triple(categoryId, it, txnType)] ?: BigDecimal.ZERO }
+                .map { it.money() }
+                .reduce { acc, value -> acc.add(value) }
+                .divide(BigDecimal(months), 2, RoundingMode.HALF_UP)
+
+            val budget = budgetsByCategory[categoryId]
+            CategoryInsightItemResponse(
+                categoryId = categoryId,
+                monthTotal = monthTotal.money(),
+                monthlyAverage = average.money(),
+                budgetPlanned = budget?.plannedAmount?.money(),
+                alertThresholdPercent = budget?.alertThresholdPercent
+            )
+        }
+
+        return CategoryInsightsResponse(
+            month = month.toString(),
+            currency = currency,
+            mixedCurrencies = currencies.size > 1,
+            items = items
+        )
+    }
+
     private fun seedDefaults(workspace: Workspace) {
         val workspaceId = workspace.id ?: throw IllegalStateException("Workspace ID is missing")
         defaultCategories.forEach { template ->
@@ -98,6 +177,7 @@ class CategoryService(
                     Category(
                         workspace = workspace,
                         name = template.name,
+                        description = template.description,
                         type = template.type,
                         icon = template.icon,
                         color = template.color,
@@ -160,6 +240,7 @@ class CategoryService(
             id = id ?: throw IllegalStateException("Category ID is missing"),
             tenantId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
             name = name,
+            description = description,
             type = type,
             icon = icon,
             color = color,
@@ -172,6 +253,7 @@ class CategoryService(
 
     private data class DefaultCategory(
         val name: String,
+        val description: String,
         val type: CategoryType,
         val icon: String,
         val color: String
@@ -179,31 +261,33 @@ class CategoryService(
 
     private companion object {
         val defaultCategories = listOf(
-            DefaultCategory("Salary", CategoryType.INCOME, "payments", "#047857"),
-            DefaultCategory("Freelance", CategoryType.INCOME, "work", "#0891b2"),
-            DefaultCategory("Investments", CategoryType.INCOME, "trending_up", "#ca8a04"),
-            DefaultCategory("Refunds", CategoryType.INCOME, "undo", "#2563eb"),
-            DefaultCategory("Interest", CategoryType.INCOME, "percent", "#7c3aed"),
-            DefaultCategory("Rent", CategoryType.EXPENSE, "home", "#dc2626"),
-            DefaultCategory("Mortgage", CategoryType.EXPENSE, "real_estate_agent", "#b91c1c"),
-            DefaultCategory("Groceries", CategoryType.EXPENSE, "shopping_cart", "#65a30d"),
-            DefaultCategory("Dining", CategoryType.EXPENSE, "restaurant", "#f97316"),
-            DefaultCategory("Transport", CategoryType.EXPENSE, "directions_car", "#2563eb"),
-            DefaultCategory("Fuel", CategoryType.EXPENSE, "local_gas_station", "#0891b2"),
-            DefaultCategory("Utilities", CategoryType.EXPENSE, "bolt", "#ca8a04"),
-            DefaultCategory("Internet", CategoryType.EXPENSE, "wifi", "#0f766e"),
-            DefaultCategory("Phone", CategoryType.EXPENSE, "smartphone", "#4f46e5"),
-            DefaultCategory("Entertainment", CategoryType.EXPENSE, "movie", "#db2777"),
-            DefaultCategory("Healthcare", CategoryType.EXPENSE, "medical_services", "#7c3aed"),
-            DefaultCategory("Insurance", CategoryType.EXPENSE, "shield", "#0369a1"),
-            DefaultCategory("Education", CategoryType.EXPENSE, "school", "#9333ea"),
-            DefaultCategory("Travel", CategoryType.EXPENSE, "flight", "#0284c7"),
-            DefaultCategory("Shopping", CategoryType.EXPENSE, "shopping_bag", "#be123c"),
-            DefaultCategory("Subscriptions", CategoryType.EXPENSE, "subscriptions", "#475569"),
-            DefaultCategory("Taxes", CategoryType.EXPENSE, "receipt_long", "#92400e"),
-            DefaultCategory("Pets", CategoryType.EXPENSE, "pets", "#a16207"),
-            DefaultCategory("Gifts", CategoryType.EXPENSE, "redeem", "#c026d3"),
-            DefaultCategory("Personal Care", CategoryType.EXPENSE, "spa", "#db2777")
+            DefaultCategory("Salary", "Primary employment income", CategoryType.INCOME, "payments", "#047857"),
+            DefaultCategory("Freelance", "Side projects and consultations", CategoryType.INCOME, "work", "#0891b2"),
+            DefaultCategory("Investments", "Stocks, dividends, and interest", CategoryType.INCOME, "trending_up", "#ca8a04"),
+            DefaultCategory("Refunds", "Returns and reimbursements", CategoryType.INCOME, "undo", "#2563eb"),
+            DefaultCategory("Interest", "Savings and investment interest", CategoryType.INCOME, "percent", "#7c3aed"),
+            DefaultCategory("Rent & Utilities", "Housing, electricity, water, internet", CategoryType.EXPENSE, "home", "#dc2626"),
+            DefaultCategory("Mortgage", "Home loan payments", CategoryType.EXPENSE, "real_estate_agent", "#b91c1c"),
+            DefaultCategory("Groceries", "Daily food and supplies", CategoryType.EXPENSE, "shopping_cart", "#65a30d"),
+            DefaultCategory("Dining", "Restaurants and takeout", CategoryType.EXPENSE, "restaurant", "#f97316"),
+            DefaultCategory("Transport", "Fuel, maintenance, public", CategoryType.EXPENSE, "directions_car", "#2563eb"),
+            DefaultCategory("Fuel", "Gas and charging", CategoryType.EXPENSE, "local_gas_station", "#0891b2"),
+            DefaultCategory("Utilities", "Electricity, water, heating", CategoryType.EXPENSE, "bolt", "#ca8a04"),
+            DefaultCategory("Internet", "Home internet and broadband", CategoryType.EXPENSE, "wifi", "#0f766e"),
+            DefaultCategory("Phone", "Mobile and phone plans", CategoryType.EXPENSE, "smartphone", "#4f46e5"),
+            DefaultCategory("Entertainment", "Movies, hobbies, events", CategoryType.EXPENSE, "movie", "#db2777"),
+            DefaultCategory("Healthcare", "Insurance, meds, gym", CategoryType.EXPENSE, "medical_services", "#7c3aed"),
+            DefaultCategory("Insurance", "Policies and premiums", CategoryType.EXPENSE, "shield", "#0369a1"),
+            DefaultCategory("Education", "Courses and tuition", CategoryType.EXPENSE, "school", "#9333ea"),
+            DefaultCategory("Travel", "Flights and stays", CategoryType.EXPENSE, "flight", "#0284c7"),
+            DefaultCategory("Shopping", "Retail and online purchases", CategoryType.EXPENSE, "shopping_bag", "#be123c"),
+            DefaultCategory("Subscriptions", "Apps and services", CategoryType.EXPENSE, "subscriptions", "#475569"),
+            DefaultCategory("Taxes", "Government and local taxes", CategoryType.EXPENSE, "receipt_long", "#92400e"),
+            DefaultCategory("Pets", "Food and vet care", CategoryType.EXPENSE, "pets", "#a16207"),
+            DefaultCategory("Gifts", "Birthdays and celebrations", CategoryType.EXPENSE, "redeem", "#c026d3"),
+            DefaultCategory("Personal Care", "Beauty and wellness", CategoryType.EXPENSE, "spa", "#db2777")
         )
     }
+
+    private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 }

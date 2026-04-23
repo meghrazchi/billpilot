@@ -9,6 +9,7 @@ import java.util.UUID
 
 data class CreateCategoryRequest @JsonCreator constructor(
     @JsonProperty("name") @field:NotBlank val name: String = "",
+    @JsonProperty("description") val description: String? = null,
     @JsonProperty("type") @field:NotNull val type: CategoryType = CategoryType.EXPENSE,
     @JsonProperty("icon") @field:NotBlank val icon: String = "tag",
     @JsonProperty("color") @field:NotBlank val color: String = "#2563eb"
@@ -16,6 +17,7 @@ data class CreateCategoryRequest @JsonCreator constructor(
 
 data class UpdateCategoryRequest @JsonCreator constructor(
     @JsonProperty("name") @field:NotBlank val name: String = "",
+    @JsonProperty("description") val description: String? = null,
     @JsonProperty("type") @field:NotNull val type: CategoryType = CategoryType.EXPENSE,
     @JsonProperty("icon") @field:NotBlank val icon: String = "tag",
     @JsonProperty("color") @field:NotBlank val color: String = "#2563eb",
@@ -26,6 +28,7 @@ data class CategoryResponse(
     val id: UUID,
     val tenantId: UUID,
     val name: String,
+    val description: String?,
     val type: CategoryType,
     val icon: String,
     val color: String,
@@ -34,4 +37,19 @@ data class CategoryResponse(
     val usageCount: Long,
     val createdAt: Instant,
     val updatedAt: Instant
+)
+
+data class CategoryInsightsResponse(
+    val month: String,
+    val currency: String,
+    val mixedCurrencies: Boolean,
+    val items: List<CategoryInsightItemResponse>
+)
+
+data class CategoryInsightItemResponse(
+    val categoryId: UUID,
+    val monthTotal: java.math.BigDecimal,
+    val monthlyAverage: java.math.BigDecimal,
+    val budgetPlanned: java.math.BigDecimal?,
+    val alertThresholdPercent: Int?
 )

@@ -3,22 +3,21 @@ import { computed, inject, Injectable } from '@angular/core';
 import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
 import { WorkspaceService } from '../workspaces/workspace.service';
-import { Category, CategoryType, CreateCategoryRequest, UpdateCategoryRequest } from './category.models';
+import { Category, CategoryInsightsResponse, CategoryType, CreateCategoryRequest, UpdateCategoryRequest } from './category.models';
 
 @Injectable({ providedIn: 'root' })
 export class CategoryService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
   private readonly workspaceService = inject(WorkspaceService);
+  private readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
 
   readonly categoriesQuery = injectQuery(() => ({
-    queryKey: ['categories', this.workspaceService.activeWorkspace()?.id ?? 'none'],
+    queryKey: ['categories', this.activeWorkspaceId() ?? 'none'],
     queryFn: () => {
-      if (!this.workspaceService.activeWorkspace()) {
-        return Promise.resolve([]);
-      }
       return lastValueFrom(this.http.get<Category[]>('/api/categories', { headers: this.workspaceHeaders() }));
     },
+    enabled: !!this.activeWorkspaceId(),
     retry: false,
     refetchOnWindowFocus: false
   }));
@@ -52,6 +51,15 @@ export class CategoryService {
       this.http.get<Category[]>('/api/categories/picker', {
         headers: this.workspaceHeaders(),
         params: { type }
+      })
+    );
+  }
+
+  getInsights(month: string, months = 6): Promise<CategoryInsightsResponse> {
+    return lastValueFrom(
+      this.http.get<CategoryInsightsResponse>('/api/categories/insights', {
+        headers: this.workspaceHeaders(),
+        params: { month, months }
       })
     );
   }

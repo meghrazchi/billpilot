@@ -43,6 +43,9 @@ class Category(
     @Column(nullable = false, length = 120)
     var name: String,
 
+    @Column(length = 240)
+    var description: String? = null,
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false, columnDefinition = "category_type")

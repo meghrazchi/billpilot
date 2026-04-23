@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.YearMonth
 import java.util.UUID
 
 @RestController
@@ -32,6 +33,15 @@ class CategoryController(private val categoryService: CategoryService) {
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
         @RequestParam type: CategoryType
     ): List<CategoryResponse> = categoryService.picker(jwt, workspaceId, type)
+
+    @GetMapping("/insights")
+    fun insights(
+        @AuthenticationPrincipal jwt: Jwt,
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @RequestParam month: String,
+        @RequestParam(defaultValue = "6") months: Int
+    ): CategoryInsightsResponse =
+        categoryService.insights(jwt, workspaceId, YearMonth.parse(month), months.coerceIn(1, 24))
 
     @PostMapping
     fun create(

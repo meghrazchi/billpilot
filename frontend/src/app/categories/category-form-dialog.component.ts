@@ -38,6 +38,11 @@ const colors = ['#047857', '#0891b2', '#dc2626', '#65a30d', '#2563eb', '#ca8a04'
       </mat-form-field>
 
       <mat-form-field appearance="outline">
+        <mat-label>Description</mat-label>
+        <input matInput [(ngModel)]="description" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
         <mat-label>Type</mat-label>
         <mat-select [(ngModel)]="type">
           <mat-option value="INCOME">Income</mat-option>
@@ -112,15 +117,17 @@ export class CategoryFormDialogComponent {
   readonly icons = icons;
   readonly colors = colors;
   name = this.data.category?.name ?? '';
+  description = this.data.category?.description ?? '';
   type: CategoryType = this.data.category?.type ?? this.data.type ?? 'EXPENSE';
   icon = this.data.category?.icon ?? 'tag';
   color = this.data.category?.color ?? '#2563eb';
   isArchived = this.data.category?.isArchived ?? false;
 
   save(): void {
+    const description = this.description.trim() || null;
     const result: CategoryFormDialogResult = this.data.category
-      ? { name: this.name.trim(), type: this.type, icon: this.icon, color: this.color, isArchived: this.isArchived }
-      : { name: this.name.trim(), type: this.type, icon: this.icon, color: this.color };
+      ? { name: this.name.trim(), description, type: this.type, icon: this.icon, color: this.color, isArchived: this.isArchived }
+      : { name: this.name.trim(), description, type: this.type, icon: this.icon, color: this.color };
     this.dialogRef.close(result);
   }
 }
