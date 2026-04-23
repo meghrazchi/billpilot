@@ -58,9 +58,28 @@ import { TransferDialogComponent } from './transfer-dialog.component';
             </mat-card-header>
             <mat-card-content>
               <svg class="history-chart" viewBox="0 0 520 220" role="img" aria-label="Balance history chart">
+                @for (tick of historyTicks(); track tick.value) {
+                  <line x1="36" [attr.y1]="tick.y" x2="500" [attr.y2]="tick.y" class="grid-line" />
+                  <text x="32" [attr.y]="tick.y + 4" class="tick-label" text-anchor="end">
+                    {{ tick.value | currency:account.currency:'symbol':'1.0-0' }}
+                  </text>
+                }
+
                 <line x1="36" y1="184" x2="500" y2="184" class="axis" />
                 <line x1="36" y1="32" x2="36" y2="184" class="axis" />
                 <polyline [attr.points]="historyPoints()" class="balance-line" />
+
+                @if (lastPoint(); as point) {
+                  <circle [attr.cx]="point.x" [attr.cy]="point.y" r="5" class="last-point" />
+                  <text [attr.x]="point.x - 8" [attr.y]="point.y - 10" class="value-label" text-anchor="end">
+                    {{ point.value | currency:account.currency:'symbol':'1.0-0' }}
+                  </text>
+                }
+
+                @if (xLabels(); as labels) {
+                  <text x="36" y="208" class="x-label" text-anchor="start">{{ labels.start }}</text>
+                  <text x="500" y="208" class="x-label" text-anchor="end">{{ labels.end }}</text>
+                }
               </svg>
 
               <div class="table-like">
@@ -138,12 +157,41 @@ import { TransferDialogComponent } from './transfer-dialog.component';
         stroke-width: 1;
       }
 
+      .grid-line {
+        stroke: rgba(203, 213, 225, 0.65);
+        stroke-width: 1;
+      }
+
+      .tick-label {
+        fill: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
       .balance-line {
         fill: none;
         stroke: #2563eb;
         stroke-width: 4;
         stroke-linecap: round;
         stroke-linejoin: round;
+      }
+
+      .last-point {
+        fill: #2563eb;
+        stroke: #ffffff;
+        stroke-width: 2;
+      }
+
+      .value-label {
+        fill: #0f172a;
+        font-size: 10px;
+        font-weight: 900;
+      }
+
+      .x-label {
+        fill: #64748b;
+        font-size: 10px;
+        font-weight: 700;
       }
 
       .amount-column {
@@ -189,24 +237,99 @@ export class AccountDetailComponent {
   }));
 
   readonly historyPoints = computed(() => {
-    const history = this.historyQuery.data() ?? [];
-    if (history.length === 0) {
+    const scale = this.historyScale();
+    if (!scale) {
       return '';
     }
-    const values = history.map((entry) => Number(entry.balanceAfter));
-    const min = Math.min(...values) * 0.9;
-    const max = Math.max(...values) * 1.05;
-    const width = 464;
-    const height = 152;
-    const range = max - min || 1;
 
-    return values
+    return scale.values
       .map((value, index) => {
-        const x = 36 + (index * width) / Math.max(values.length - 1, 1);
-        const y = 184 - ((value - min) / range) * height;
+        const x = scale.leftX + (index * scale.width) / Math.max(scale.values.length - 1, 1);
+        const y = scale.bottomY - ((value - scale.min) / scale.range) * scale.height;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(' ');
+  });
+
+  readonly historyTicks = computed(() => {
+    const scale = this.historyScale();
+    if (!scale) {
+      return [] as Array<{ y: number; value: number }>;
+    }
+    const max = scale.max;
+    const min = scale.min;
+    const mid = (max + min) / 2;
+    const values = [max, mid, min];
+    return values.map((value) => ({
+      value,
+      y: scale.bottomY - ((value - scale.min) / scale.range) * scale.height
+    }));
+  });
+
+  readonly lastPoint = computed(() => {
+    const scale = this.historyScale();
+    if (!scale || scale.values.length === 0) {
+      return null as null | { x: number; y: number; value: number };
+    }
+    const index = scale.values.length - 1;
+    const value = scale.values[index];
+    const x = scale.leftX + (index * scale.width) / Math.max(scale.values.length - 1, 1);
+    const y = scale.bottomY - ((value - scale.min) / scale.range) * scale.height;
+    return { x, y, value };
+  });
+
+  readonly xLabels = computed(() => {
+    const history = this.historyQuery.data() ?? [];
+    if (history.length === 0) {
+      return null as null | { start: string; end: string };
+    }
+
+    const start = new Date(history[0].createdAt);
+    const end = new Date(history[history.length - 1].createdAt);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+      return null as null | { start: string; end: string };
+    }
+
+    const label = (value: Date) =>
+      value.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
+    return { start: label(start), end: label(end) };
+  });
+
+  private readonly historyScale = computed(() => {
+    const history = this.historyQuery.data() ?? [];
+    if (history.length === 0) {
+      return null as null | {
+        values: number[];
+        min: number;
+        max: number;
+        range: number;
+        leftX: number;
+        rightX: number;
+        topY: number;
+        bottomY: number;
+        width: number;
+        height: number;
+      };
+    }
+
+    const values = history.map((entry) => Number(entry.balanceAfter)).filter((value) => Number.isFinite(value));
+    if (values.length === 0) {
+      return null;
+    }
+
+    const rawMin = Math.min(...values);
+    const rawMax = Math.max(...values);
+    const min = rawMin - Math.abs(rawMin) * 0.08;
+    const max = rawMax + Math.abs(rawMax) * 0.08;
+
+    const leftX = 36;
+    const rightX = 500;
+    const topY = 32;
+    const bottomY = 184;
+    const width = rightX - leftX;
+    const height = bottomY - topY;
+    const range = max - min || 1;
+    return { values, min, max, range, leftX, rightX, topY, bottomY, width, height };
   });
 
   openEdit(): void {
