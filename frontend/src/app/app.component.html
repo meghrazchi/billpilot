@@ -2,7 +2,9 @@
   <div class="app-frame">
     <aside class="app-sidebar">
       <a class="brand-lockup" routerLink="/dashboard">
-        <span class="brand-mark">B</span>
+        <span class="brand-mark" aria-hidden="true">
+          <img class="brand-logo" src="/brand/billpilot-mark.svg" alt="">
+        </span>
         <span>
           <strong>{{ appName }}</strong>
           <small>Financial Management</small>
@@ -69,7 +71,12 @@
   </div>
 } @else {
   <mat-toolbar class="public-toolbar">
-    <a class="public-brand" routerLink="/">{{ appName }}</a>
+    <a class="public-brand" routerLink="/">
+      <span class="public-mark" aria-hidden="true">
+        <img class="brand-logo" src="/brand/billpilot-mark.svg" alt="">
+      </span>
+      <span>{{ appName }}</span>
+    </a>
     <span class="toolbar-spacer"></span>
     <button mat-button type="button" (click)="authActions.signUp()">Sign up</button>
     <button mat-flat-button type="button" (click)="authActions.login()">Log in</button>
