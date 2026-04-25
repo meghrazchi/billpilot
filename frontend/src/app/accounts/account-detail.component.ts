@@ -5,13 +5,15 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { injectQuery } from '@tanstack/angular-query-experimental';
+import type { ChartConfiguration, ChartOptions } from 'chart.js';
+import { BaseChartDirective } from 'ng2-charts';
 import { AccountFormDialogComponent, AccountFormDialogResult } from './account-form-dialog.component';
 import { AccountService } from './account.service';
 import { TransferDialogComponent } from './transfer-dialog.component';
 
 @Component({
   selector: 'app-account-detail',
-  imports: [CurrencyPipe, DatePipe, RouterLink, MatButtonModule, MatCardModule, MatDialogModule],
+  imports: [CurrencyPipe, DatePipe, RouterLink, MatButtonModule, MatCardModule, MatDialogModule, BaseChartDirective],
   template: `
     <section class="page-shell">
       <div class="account-detail">
@@ -57,30 +59,13 @@ import { TransferDialogComponent } from './transfer-dialog.component';
               <mat-card-subtitle>Derived from opening balance and account entries</mat-card-subtitle>
             </mat-card-header>
             <mat-card-content>
-              <svg class="history-chart" viewBox="0 0 520 220" role="img" aria-label="Balance history chart">
-                @for (tick of historyTicks(); track tick.value) {
-                  <line x1="36" [attr.y1]="tick.y" x2="500" [attr.y2]="tick.y" class="grid-line" />
-                  <text x="32" [attr.y]="tick.y + 4" class="tick-label" text-anchor="end">
-                    {{ tick.value | currency:account.currency:'symbol':'1.0-0' }}
-                  </text>
-                }
-
-                <line x1="36" y1="184" x2="500" y2="184" class="axis" />
-                <line x1="36" y1="32" x2="36" y2="184" class="axis" />
-                <polyline [attr.points]="historyPoints()" class="balance-line" />
-
-                @if (lastPoint(); as point) {
-                  <circle [attr.cx]="point.x" [attr.cy]="point.y" r="5" class="last-point" />
-                  <text [attr.x]="point.x - 8" [attr.y]="point.y - 10" class="value-label" text-anchor="end">
-                    {{ point.value | currency:account.currency:'symbol':'1.0-0' }}
-                  </text>
-                }
-
-                @if (xLabels(); as labels) {
-                  <text x="36" y="208" class="x-label" text-anchor="start">{{ labels.start }}</text>
-                  <text x="500" y="208" class="x-label" text-anchor="end">{{ labels.end }}</text>
-                }
-              </svg>
+              @if ((historyQuery.data() ?? []).length === 0) {
+                <div class="chart-empty">No balance history yet.</div>
+              } @else {
+                <div class="chart-canvas" aria-label="Balance history chart">
+                  <canvas baseChart [type]="'line'" [data]="balanceHistoryChartData()" [options]="balanceHistoryChartOptions()"></canvas>
+                </div>
+              }
 
               <div class="table-like">
                 @for (entry of historyQuery.data() ?? []; track entry.id) {
@@ -147,51 +132,23 @@ import { TransferDialogComponent } from './transfer-dialog.component';
         color: #fff;
       }
 
-      .history-chart {
-        width: 100%;
+      .chart-empty {
         height: 240px;
-      }
-
-      .axis {
-        stroke: #cbd5e1;
-        stroke-width: 1;
-      }
-
-      .grid-line {
-        stroke: rgba(203, 213, 225, 0.65);
-        stroke-width: 1;
-      }
-
-      .tick-label {
-        fill: #64748b;
-        font-size: 10px;
-        font-weight: 700;
-      }
-
-      .balance-line {
-        fill: none;
-        stroke: #2563eb;
-        stroke-width: 4;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-
-      .last-point {
-        fill: #2563eb;
-        stroke: #ffffff;
-        stroke-width: 2;
-      }
-
-      .value-label {
-        fill: #0f172a;
-        font-size: 10px;
+        border-radius: 12px;
+        border: 1px dashed #e2e8f0;
+        display: grid;
+        place-content: center;
+        color: #94a3b8;
         font-weight: 900;
       }
 
-      .x-label {
-        fill: #64748b;
-        font-size: 10px;
-        font-weight: 700;
+      .chart-canvas {
+        height: 240px;
+      }
+
+      .chart-canvas canvas {
+        width: 100% !important;
+        height: 100% !important;
       }
 
       .amount-column {
@@ -236,101 +193,93 @@ export class AccountDetailComponent {
     refetchOnWindowFocus: false
   }));
 
-  readonly historyPoints = computed(() => {
-    const scale = this.historyScale();
-    if (!scale) {
-      return '';
-    }
-
-    return scale.values
-      .map((value, index) => {
-        const x = scale.leftX + (index * scale.width) / Math.max(scale.values.length - 1, 1);
-        const y = scale.bottomY - ((value - scale.min) / scale.range) * scale.height;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  });
-
-  readonly historyTicks = computed(() => {
-    const scale = this.historyScale();
-    if (!scale) {
-      return [] as Array<{ y: number; value: number }>;
-    }
-    const max = scale.max;
-    const min = scale.min;
-    const mid = (max + min) / 2;
-    const values = [max, mid, min];
-    return values.map((value) => ({
-      value,
-      y: scale.bottomY - ((value - scale.min) / scale.range) * scale.height
-    }));
-  });
-
-  readonly lastPoint = computed(() => {
-    const scale = this.historyScale();
-    if (!scale || scale.values.length === 0) {
-      return null as null | { x: number; y: number; value: number };
-    }
-    const index = scale.values.length - 1;
-    const value = scale.values[index];
-    const x = scale.leftX + (index * scale.width) / Math.max(scale.values.length - 1, 1);
-    const y = scale.bottomY - ((value - scale.min) / scale.range) * scale.height;
-    return { x, y, value };
-  });
-
-  readonly xLabels = computed(() => {
+  readonly balanceHistoryChartData = computed<ChartConfiguration<'line'>['data']>(() => {
     const history = this.historyQuery.data() ?? [];
-    if (history.length === 0) {
-      return null as null | { start: string; end: string };
-    }
-
-    const start = new Date(history[0].createdAt);
-    const end = new Date(history[history.length - 1].createdAt);
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
-      return null as null | { start: string; end: string };
-    }
-
-    const label = (value: Date) =>
-      value.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
-    return { start: label(start), end: label(end) };
+    return {
+      labels: history.map((entry) => {
+        const dt = new Date(entry.createdAt);
+        if (!Number.isFinite(dt.getTime())) return '';
+        return dt.toLocaleDateString(undefined, { month: 'short', day: '2-digit' });
+      }),
+      datasets: [
+        {
+          label: 'Balance',
+          data: history.map((entry) => Number(entry.balanceAfter)),
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.12)',
+          tension: 0.35,
+          pointRadius: 3,
+          pointHoverRadius: 4,
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#2563eb',
+          pointBorderWidth: 2,
+          fill: true
+        }
+      ]
+    };
   });
 
-  private readonly historyScale = computed(() => {
-    const history = this.historyQuery.data() ?? [];
-    if (history.length === 0) {
-      return null as null | {
-        values: number[];
-        min: number;
-        max: number;
-        range: number;
-        leftX: number;
-        rightX: number;
-        topY: number;
-        bottomY: number;
-        width: number;
-        height: number;
-      };
+  readonly balanceHistoryChartOptions = computed<ChartOptions<'line'>>(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => `Balance: ${this.formatMoney(Number(ctx.parsed?.y ?? 0))}`
+        }
+      },
+      datalabels: {
+        color: '#0f172a',
+        anchor: 'end',
+        align: 'top',
+        offset: 6,
+        font: { weight: 900, size: 10 },
+        formatter: (_value, ctx) => {
+          const ds = ctx.chart.data.datasets[0];
+          const lastIndex = (ds?.data?.length ?? 0) - 1;
+          if (ctx.dataIndex !== lastIndex) return '';
+          const value = ds?.data?.[ctx.dataIndex];
+          return this.formatMoney(Number(value ?? 0));
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: { color: '#64748b', font: { size: 11, weight: 700 }, maxRotation: 0, autoSkip: true }
+      },
+      y: {
+        grid: { color: 'rgba(203, 213, 225, 0.6)' },
+        ticks: {
+          color: '#64748b',
+          font: { size: 11, weight: 700 },
+          callback: (value) => this.formatMoneyCompact(Number(value))
+        }
+      }
     }
+  }));
 
-    const values = history.map((entry) => Number(entry.balanceAfter)).filter((value) => Number.isFinite(value));
-    if (values.length === 0) {
-      return null;
+  private formatMoney(value: number): string {
+    const currency = this.accountQuery.data()?.currency ?? 'USD';
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);
+    } catch {
+      return `${currency} ${Math.round(value)}`;
     }
+  }
 
-    const rawMin = Math.min(...values);
-    const rawMax = Math.max(...values);
-    const min = rawMin - Math.abs(rawMin) * 0.08;
-    const max = rawMax + Math.abs(rawMax) * 0.08;
-
-    const leftX = 36;
-    const rightX = 500;
-    const topY = 32;
-    const bottomY = 184;
-    const width = rightX - leftX;
-    const height = bottomY - topY;
-    const range = max - min || 1;
-    return { values, min, max, range, leftX, rightX, topY, bottomY, width, height };
-  });
+  private formatMoneyCompact(value: number): string {
+    const currency = this.accountQuery.data()?.currency ?? 'USD';
+    const abs = Math.abs(value);
+    const fractionDigits = abs < 100 ? 2 : 0;
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: fractionDigits }).format(value);
+    } catch {
+      return `${currency} ${value.toFixed(fractionDigits)}`;
+    }
+  }
 
   openEdit(): void {
     const account = this.accountQuery.data();

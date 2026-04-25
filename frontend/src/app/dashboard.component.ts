@@ -6,6 +6,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { injectQuery } from '@tanstack/angular-query-experimental';
+import type { ChartConfiguration, ChartOptions } from 'chart.js';
+import { BaseChartDirective } from 'ng2-charts';
 import { DashboardService } from './dashboard/dashboard.service';
 import { WorkspaceService } from './workspaces/workspace.service';
 
@@ -24,7 +26,7 @@ function apiErrorMessage(error: unknown): string {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CurrencyPipe, DatePipe, MatButtonModule, MatCardModule, MatIconModule, RouterLink],
+  imports: [CurrencyPipe, DatePipe, MatButtonModule, MatCardModule, MatIconModule, RouterLink, BaseChartDirective],
   template: `
     <section class="main-dashboard">
       <header class="dashboard-head">
@@ -78,27 +80,8 @@ function apiErrorMessage(error: unknown): string {
             </div>
           </mat-card-header>
           <mat-card-content>
-            <div class="bar-chart">
-              <div class="axis-labels">
-                @for (label of cashFlowAxis(); track label) {
-                  <span>{{ label | currency:'USD':'symbol':'1.0-0' }}</span>
-                }
-              </div>
-              <div class="bar-plot">
-                @for (point of cashFlowBars(); track point.month) {
-                  <div class="bar-group">
-                    <div>
-                      <span class="income-bar" [style.height.%]="point.incomeHeight">
-                        <b>{{ point.income | currency:'USD':'symbol':'1.0-0' }}</b>
-                      </span>
-                      <span class="expense-bar" [style.height.%]="point.expenseHeight">
-                        <b>{{ point.expenses | currency:'USD':'symbol':'1.0-0' }}</b>
-                      </span>
-                    </div>
-                    <small>{{ point.label }}</small>
-                  </div>
-                }
-              </div>
+            <div class="chart-canvas" aria-label="Cash flow chart">
+              <canvas baseChart [type]="'bar'" [data]="cashFlowChartData()" [options]="cashFlowChartOptions()"></canvas>
             </div>
           </mat-card-content>
         </mat-card>
@@ -284,6 +267,7 @@ function apiErrorMessage(error: unknown): string {
       height: 20px;
       font-size: 20px;
       line-height: 20px;
+      display: block;
     }
 
     .kpi-icon.income {
@@ -386,74 +370,14 @@ function apiErrorMessage(error: unknown): string {
       background: #0067d8;
     }
 
-    .bar-chart {
+    .chart-canvas {
       height: 230px;
-      display: grid;
-      grid-template-columns: 58px minmax(0, 1fr);
-      gap: 14px;
-      padding: 16px 10px 0 0;
+      padding: 16px 6px 0 0;
     }
 
-    .axis-labels {
-      height: 178px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: flex-end;
-      padding-top: 2px;
-      color: #64748b;
-      font-size: 11px;
-      font-weight: 700;
-    }
-
-    .bar-plot {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      align-items: end;
-      gap: 16px;
-      border-left: 1px solid #e2e8f0;
-      border-bottom: 1px solid #e2e8f0;
-      padding-left: 14px;
-    }
-
-    .bar-group {
-      display: grid;
-      gap: 14px;
-      justify-items: center;
-    }
-
-    .bar-group > div {
-      height: 160px;
-      display: flex;
-      align-items: end;
-      gap: 8px;
-    }
-
-    .bar-group span {
-      position: relative;
-      width: 24px;
-      min-height: 18px;
-      background: #0065d4;
-    }
-
-    .bar-group b {
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 5px);
-      transform: translateX(-50%);
-      color: #334155;
-      font-size: 10px;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
-    .bar-group .expense-bar {
-      background: #0074f0;
-    }
-
-    .bar-group small {
-      color: #64748b;
-      font-weight: 700;
+    .chart-canvas canvas {
+      width: 100% !important;
+      height: 100% !important;
     }
 
     .breakdown-list {
@@ -587,6 +511,8 @@ function apiErrorMessage(error: unknown): string {
       font-size: 20px;
       width: 20px;
       height: 20px;
+      line-height: 20px;
+      display: block;
     }
 
     .merchant-text {
@@ -866,6 +792,73 @@ export class DashboardComponent {
     return [max, Math.round(max * 0.75), Math.round(max * 0.5), Math.round(max * 0.25), 0];
   });
 
+  readonly cashFlowChartData = computed<ChartConfiguration<'bar'>['data']>(() => {
+    const rows = this.summaryQuery.data()?.cashFlowSeries ?? [];
+    return {
+      labels: rows.map((row) => new Date(`${row.month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short' })),
+      datasets: [
+        {
+          label: 'Income',
+          data: rows.map((row) => Number(row.income)),
+          backgroundColor: '#003366',
+          borderRadius: 8,
+          barPercentage: 0.75,
+          categoryPercentage: 0.7
+        },
+        {
+          label: 'Expense',
+          data: rows.map((row) => Number(row.expenses)),
+          backgroundColor: '#0067d8',
+          borderRadius: 8,
+          barPercentage: 0.75,
+          categoryPercentage: 0.7
+        }
+      ]
+    };
+  });
+
+  readonly cashFlowChartOptions = computed<ChartOptions<'bar'>>(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => {
+            const dataset = ctx.dataset.label ?? 'Value';
+            const value = Number(ctx.parsed?.y ?? 0);
+            return `${dataset}: ${this.formatMoney(value)}`;
+          }
+        }
+      },
+      datalabels: {
+        color: '#334155',
+        anchor: 'end',
+        align: 'end',
+        offset: 4,
+        clamp: true,
+        font: { weight: 800, size: 10 },
+        formatter: (value) => this.formatMoneyCompact(Number(value))
+      }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: { color: '#64748b', font: { size: 11, weight: 700 } }
+      },
+      y: {
+        grid: { color: 'rgba(226, 232, 240, 1)' },
+        border: { display: false },
+        ticks: {
+          color: '#64748b',
+          font: { size: 11, weight: 700 },
+          callback: (value) => this.formatMoneyCompact(Number(value))
+        }
+      }
+    }
+  }));
+
   readonly spendingBreakdown = computed(() =>
     (this.summaryQuery.data()?.categoryBreakdown ?? []).slice(0, 4).map((category) => {
       const budgetPercent = category.plannedAmount > 0
@@ -921,6 +914,34 @@ export class DashboardComponent {
       tone: trend.direction === 'DOWN' ? 'negative' : 'positive',
       icon: trend.direction === 'DOWN' ? 'trending_down' : 'trending_up'
     };
+  }
+
+  private formatMoney(value: number): string {
+    const currency = this.dashboardCurrency();
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency,
+        maximumFractionDigits: 0
+      }).format(value);
+    } catch {
+      return `${currency} ${Math.round(value)}`;
+    }
+  }
+
+  private formatMoneyCompact(value: number): string {
+    const currency = this.dashboardCurrency();
+    const abs = Math.abs(value);
+    const fractionDigits = abs < 100 ? 2 : 0;
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency,
+        maximumFractionDigits: fractionDigits
+      }).format(value);
+    } catch {
+      return `${currency} ${value.toFixed(fractionDigits)}`;
+    }
   }
 
   txIcon(transaction: { type: 'INCOME' | 'EXPENSE' | 'TRANSFER'; categoryIcon: string | null; categoryIsDefault: boolean | null }): string {

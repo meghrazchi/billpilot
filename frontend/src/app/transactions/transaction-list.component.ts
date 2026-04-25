@@ -414,6 +414,8 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
         font-size: 20px;
         width: 20px;
         height: 20px;
+        line-height: 20px;
+        display: block;
       }
 
       .merchant-text {

@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { authHttpInterceptorFn, provideAuth0 } from '@auth0/auth0-angular';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import ChartDataLabels from 'chartjs-plugin-datalabels';
 
 import { routes } from './app.routes';
 import { auth0Config } from './auth/auth0.config';
@@ -40,6 +42,7 @@ export const appConfig: ApplicationConfig = {
       }
     }),
     provideTanStackQuery(new QueryClient()),
+    provideCharts(withDefaultRegisterables(ChartDataLabels)),
     provideRouter(routes)
   ]
 };

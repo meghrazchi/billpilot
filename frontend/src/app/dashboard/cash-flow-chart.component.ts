@@ -1,10 +1,12 @@
 import { Component, computed, input } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
+import type { ChartConfiguration, ChartOptions } from 'chart.js';
+import { BaseChartDirective } from 'ng2-charts';
 import { CashFlowPoint } from './dashboard.models';
 
 @Component({
   selector: 'app-cash-flow-chart',
-  imports: [MatCardModule],
+  imports: [MatCardModule, BaseChartDirective],
   template: `
     <mat-card class="chart-panel" appearance="outlined">
       <mat-card-header>
@@ -12,15 +14,9 @@ import { CashFlowPoint } from './dashboard.models';
         <mat-card-subtitle>Income and expenses by month</mat-card-subtitle>
       </mat-card-header>
       <mat-card-content>
-        <svg class="line-chart" viewBox="0 0 520 220" role="img" aria-label="Cash flow chart">
-          <line x1="36" y1="184" x2="500" y2="184" class="axis" />
-          <line x1="36" y1="32" x2="36" y2="184" class="axis" />
-          <polyline [attr.points]="incomePoints()" class="income-line" />
-          <polyline [attr.points]="expensePoints()" class="expense-line" />
-          @for (point of points(); track point.month; let index = $index) {
-            <text [attr.x]="36 + index * 92" y="208">{{ point.month }}</text>
-          }
-        </svg>
+        <div class="chart-canvas" aria-label="Cash flow chart">
+          <canvas baseChart [type]="'line'" [data]="chartData()" [options]="chartOptions()"></canvas>
+        </div>
         <div class="legend">
           <span><i class="legend-income"></i>Income</span>
           <span><i class="legend-expense"></i>Expenses</span>
@@ -30,35 +26,14 @@ import { CashFlowPoint } from './dashboard.models';
   `,
   styles: [
     `
-      .line-chart {
+      .chart-canvas {
         width: 100%;
         height: 260px;
       }
 
-      .axis {
-        stroke: #cbd5e1;
-        stroke-width: 1;
-      }
-
-      .income-line,
-      .expense-line {
-        fill: none;
-        stroke-width: 4;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-
-      .income-line {
-        stroke: #047857;
-      }
-
-      .expense-line {
-        stroke: #dc2626;
-      }
-
-      svg text {
-        fill: #64748b;
-        font-size: 12px;
+      .chart-canvas canvas {
+        width: 100% !important;
+        height: 100% !important;
       }
 
       .legend {
@@ -89,7 +64,7 @@ import { CashFlowPoint } from './dashboard.models';
       }
 
       @media (max-width: 700px) {
-        .line-chart {
+        .chart-canvas {
           height: 220px;
         }
       }
@@ -99,29 +74,38 @@ import { CashFlowPoint } from './dashboard.models';
 export class CashFlowChartComponent {
   readonly points = input.required<CashFlowPoint[]>();
 
-  readonly incomePoints = computed(() => this.chartPoints(this.points().map((point) => point.income)));
-  readonly expensePoints = computed(() => this.chartPoints(this.points().map((point) => point.expenses)));
+  readonly chartData = computed<ChartConfiguration<'line'>['data']>(() => ({
+    labels: this.points().map((point) => point.month),
+    datasets: [
+      {
+        label: 'Income',
+        data: this.points().map((point) => Number(point.income)),
+        borderColor: '#047857',
+        backgroundColor: 'rgba(4, 120, 87, 0.12)',
+        tension: 0.35,
+        pointRadius: 3,
+        fill: true
+      },
+      {
+        label: 'Expenses',
+        data: this.points().map((point) => Number(point.expenses)),
+        borderColor: '#dc2626',
+        backgroundColor: 'rgba(220, 38, 38, 0.12)',
+        tension: 0.35,
+        pointRadius: 3,
+        fill: true
+      }
+    ]
+  }));
 
-  private chartPoints(values: number[]): string {
-    if (values.length === 0) {
-      return '';
+  readonly chartOptions = computed<ChartOptions<'line'>>(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 12, weight: 700 } } },
+      y: { grid: { color: 'rgba(203, 213, 225, 0.6)' }, ticks: { color: '#64748b', font: { size: 11, weight: 700 } } }
     }
-    if (values.length === 1) {
-      return `36,184 500,184`;
-    }
-    const allValues = this.points().flatMap((point) => [point.income, point.expenses]);
-    const min = Math.min(...allValues) * 0.9;
-    const max = Math.max(...allValues) * 1.05;
-    const range = max - min || 1;
-    const width = 464;
-    const height = 152;
-
-    return values
-      .map((value, index) => {
-        const x = 36 + (index * width) / (values.length - 1);
-        const y = 184 - ((value - min) / range) * height;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  }
+  }));
 }
