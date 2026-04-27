@@ -102,7 +102,7 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
               <div class="card-head">
                 <div class="card-title">
                   <span class="card-icon tone-blue">
-                    <mat-icon aria-hidden="true">bar_chart</mat-icon>
+                    <mat-icon aria-hidden="true">stacked_bar_chart</mat-icon>
                   </span>
                   <div>
                     <strong>Income vs Expense by Month</strong>
@@ -174,7 +174,7 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
               <div class="card-head">
                 <div class="card-title">
                   <span class="card-icon tone-peach">
-                    <mat-icon aria-hidden="true">show_chart</mat-icon>
+                    <mat-icon aria-hidden="true">trending_up</mat-icon>
                   </span>
                   <div>
                     <strong>Cash Flow Trend</strong>
@@ -382,7 +382,11 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
         width: 18px;
         height: 18px;
         font-size: 18px;
-        line-height: 18px;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
       }
 
       .tone-blue {
@@ -967,6 +971,7 @@ export class ReportsPageComponent {
         }
       },
       datalabels: {
+        display: true,
         color: (ctx) => (ctx.datasetIndex === 0 ? '#1d4ed8' : '#f87171'),
         anchor: 'end',
         align: 'end',
@@ -1026,21 +1031,21 @@ export class ReportsPageComponent {
         }
       },
       datalabels: {
+        display: true,
         color: '#ffffff',
         backgroundColor: 'rgba(15, 23, 42, 0.92)',
         borderRadius: 6,
         padding: { top: 4, bottom: 4, left: 8, right: 8 },
         anchor: 'end',
-        align: 'top',
+        align: (ctx) => {
+          const value = Number(ctx.dataset.data?.[ctx.dataIndex] ?? 0);
+          return value >= 0 ? 'top' : 'bottom';
+        },
         offset: 6,
+        clamp: true,
+        clip: false,
         font: { weight: 800, size: 11 },
-        formatter: (_value, ctx) => {
-          const ds = ctx.chart.data.datasets[0];
-          const lastIndex = (ds?.data?.length ?? 0) - 1;
-          if (ctx.dataIndex !== lastIndex) return '';
-          const value = ds?.data?.[ctx.dataIndex];
-          return this.formatMoney(Number(value ?? 0));
-        }
+        formatter: (value) => this.formatMoney(Number(value ?? 0))
       }
     },
     scales: {

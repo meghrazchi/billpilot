@@ -87,6 +87,7 @@ class ReportService(
 
     fun exportCsv(jwt: Jwt, workspaceId: UUID, report: String, from: LocalDate, to: LocalDate, accountId: UUID?): String =
         when (report) {
+            "full" -> exportFullCsv(jwt, workspaceId, from, to, accountId)
             "income-expense" -> buildCsv(
                 listOf("month", "income", "expenses", "net"),
                 incomeExpense(jwt, workspaceId, from, to, accountId).map { listOf(it.month, it.income, it.expenses, it.net) }
@@ -102,6 +103,36 @@ class ReportService(
             "unpaid-invoices" -> buildCsv(listOf("invoice", "customer", "dueDate", "amount", "status"), emptyList())
             else -> throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported report export")
         }
+
+    private fun exportFullCsv(jwt: Jwt, workspaceId: UUID, from: LocalDate, to: LocalDate, accountId: UUID?): String {
+        val blocks = mutableListOf<String>()
+
+        blocks += "# income-expense"
+        blocks += buildCsv(
+            listOf("month", "income", "expenses", "net"),
+            incomeExpense(jwt, workspaceId, from, to, accountId).map { listOf(it.month, it.income, it.expenses, it.net) }
+        )
+
+        blocks += ""
+        blocks += "# spending-by-category"
+        blocks += buildCsv(
+            listOf("category", "amount", "percent"),
+            spendingByCategory(jwt, workspaceId, from, to, accountId).map { listOf(it.categoryName, it.amount, it.percent) }
+        )
+
+        blocks += ""
+        blocks += "# cash-flow"
+        blocks += buildCsv(
+            listOf("date", "inflow", "outflow", "net"),
+            cashFlow(jwt, workspaceId, from, to, accountId).map { listOf(it.date, it.inflow, it.outflow, it.net) }
+        )
+
+        blocks += ""
+        blocks += "# unpaid-invoices"
+        blocks += buildCsv(listOf("invoice", "customer", "dueDate", "amount", "status"), emptyList())
+
+        return blocks.joinToString("\n")
+    }
 
     private fun scopedTransactions(jwt: Jwt, workspaceId: UUID, from: LocalDate, to: LocalDate, accountId: UUID?): List<Transaction> {
         requireMembership(jwt, workspaceId)
