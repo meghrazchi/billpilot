@@ -10,11 +10,13 @@ import { AccountDetailComponent } from './accounts/account-detail.component';
 import { AccountListComponent } from './accounts/account-list.component';
 import { CategorySettingsComponent } from './categories/category-settings.component';
 import { TransactionListComponent } from './transactions/transaction-list.component';
+import { TransactionEditPageComponent } from './transactions/transaction-edit-page.component';
 import { BudgetPageComponent } from './budgets/budget-page.component';
 import { RecurringRulesPageComponent } from './recurring/recurring-rules-page.component';
 import { ReportsPageComponent } from './reports/reports-page.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
+import { ReceiptTransactionReviewComponent } from './receipts/receipt-transaction-review.component';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent },
@@ -51,6 +53,16 @@ export const routes: Routes = [
   {
     path: 'transactions',
     component: TransactionListComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'transactions/:transactionId/edit',
+    component: TransactionEditPageComponent,
+    canActivate: [authGuardFn]
+  },
+  {
+    path: 'transactions/intake',
+    component: ReceiptTransactionReviewComponent,
     canActivate: [authGuardFn]
   },
   {

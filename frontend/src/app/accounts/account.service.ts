@@ -19,9 +19,9 @@ export class AccountService {
   private readonly workspaceService = inject(WorkspaceService);
 
   readonly accountsQuery = injectQuery(() => ({
-    queryKey: ['accounts', this.workspaceService.activeWorkspace()?.id ?? 'none'],
+    queryKey: ['accounts', this.workspaceService.apiWorkspaceId() ?? 'none'],
     queryFn: () => {
-      if (!this.workspaceService.activeWorkspace()) {
+      if (!this.workspaceService.apiWorkspaceId()) {
         return Promise.resolve([]);
       }
       return lastValueFrom(this.http.get<Account[]>('/api/accounts', { headers: this.workspaceHeaders() }));
@@ -72,7 +72,7 @@ export class AccountService {
   }
 
   private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.activeWorkspace()?.id;
+    const workspaceId = this.workspaceService.apiWorkspaceId();
     if (!workspaceId) {
       throw new Error('Select or create a workspace first');
     }

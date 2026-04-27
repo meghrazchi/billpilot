@@ -4,6 +4,7 @@ backend/target/
 backend/build/
 backend/.gradle/
 backend/.gradle-home/
+backend/uploads
 
 # Frontend build/deps output
 frontend/node_modules/

@@ -62,8 +62,13 @@ export class TransactionService {
     return lastValueFrom(this.http.get<Transaction>(`/api/transactions/${transactionId}`, { headers: this.workspaceHeaders() }));
   }
 
+  update(transactionId: string, request: TransactionRequest): Promise<Transaction> {
+    return lastValueFrom(this.http.patch<Transaction>(`/api/transactions/${transactionId}`, request, { headers: this.workspaceHeaders() }));
+  }
+
   invalidateTransactionQueries(): void {
     this.queryClient.invalidateQueries({ queryKey: ['transactions'] });
+    this.queryClient.invalidateQueries({ queryKey: ['transaction-detail'] });
     this.queryClient.invalidateQueries({ queryKey: ['accounts'] });
     this.queryClient.invalidateQueries({ queryKey: ['account-balance-history'] });
   }
@@ -81,7 +86,7 @@ export class TransactionService {
   }
 
   private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.activeWorkspace()?.id;
+    const workspaceId = this.workspaceService.apiWorkspaceId();
     if (!workspaceId) {
       throw new Error('Select or create a workspace first');
     }

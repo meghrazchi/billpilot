@@ -115,6 +115,14 @@ export interface TransactionFormDialogData {
         <mat-label>Attachment URL</mat-label>
         <input matInput [(ngModel)]="attachmentUrl" />
       </mat-form-field>
+
+      <div class="attachment-preview">
+        @if (isImageAttachmentUrl(attachmentUrl)) {
+          <img [src]="attachmentUrl" alt="Transaction attachment preview" />
+        } @else {
+          <div class="attachment-placeholder">No attachment</div>
+        }
+      </div>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" mat-dialog-close>Cancel</button>
@@ -159,6 +167,35 @@ export interface TransactionFormDialogData {
         min-height: 32px;
         --mdc-filled-button-container-color: #f97316;
         --mdc-filled-button-label-text-color: #ffffff;
+      }
+
+      .attachment-preview {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 8px;
+        background: #f8fafc;
+        min-height: 120px;
+      }
+
+      .attachment-preview img {
+        display: block;
+        width: 100%;
+        max-height: 220px;
+        object-fit: contain;
+        border-radius: 6px;
+        background: #ffffff;
+      }
+
+      .attachment-placeholder {
+        min-height: 100px;
+        display: grid;
+        place-items: center;
+        border: 1px dashed #cbd5e1;
+        border-radius: 6px;
+        color: #94a3b8;
+        font-size: 13px;
+        font-weight: 700;
+        background: #ffffff;
       }
     `
   ]
@@ -236,6 +273,18 @@ export class TransactionFormDialogComponent {
 
   selectCategory(categoryId: string): void {
     this.categoryId = this.selectableCategories().some((category) => category.id === categoryId) ? categoryId : '';
+  }
+
+  isImageAttachmentUrl(url: string | null | undefined): boolean {
+    if (!url?.trim()) {
+      return false;
+    }
+    const value = url.trim().toLowerCase();
+    if (value.startsWith('data:image/')) {
+      return true;
+    }
+    const withoutQuery = value.split('?')[0].split('#')[0];
+    return /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(withoutQuery);
   }
 
   validSelectedCategory(): Category | undefined {

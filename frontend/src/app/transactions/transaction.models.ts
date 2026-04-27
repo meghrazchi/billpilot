@@ -20,6 +20,7 @@ export interface Transaction {
   notes: string | null;
   tags: string[];
   attachmentUrl: string | null;
+  priorAttachmentUrls?: string[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -37,6 +38,7 @@ export interface TransactionRequest {
   notes?: string | null;
   tags: string[];
   attachmentUrl?: string | null;
+  priorAttachmentUrls?: string[];
 }
 
 export interface TransactionPage {

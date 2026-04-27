@@ -1,7 +1,7 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -51,6 +51,10 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
               <mat-icon aria-hidden="true">download</mat-icon>
               Export
             </button>
+            <a mat-stroked-button routerLink="/transactions/intake" [class.disabled-link]="!activeWorkspaceId()">
+              <mat-icon aria-hidden="true">document_scanner</mat-icon>
+              Scan Receipt
+            </a>
             <button mat-flat-button type="button" class="primary-action" (click)="openCreate()" [disabled]="!activeWorkspaceId()">
               <mat-icon aria-hidden="true">add</mat-icon>
               New Transaction
@@ -86,6 +90,7 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
             <mat-form-field appearance="outline">
               <mat-label>Date Range</mat-label>
               <mat-select [ngModel]="datePreset()" (ngModelChange)="applyDatePreset($event)">
+                <mat-option value="">All dates</mat-option>
                 <mat-option value="LAST_7">Last 7 days</mat-option>
                 <mat-option value="LAST_30">Last 30 days</mat-option>
                 <mat-option value="LAST_90">Last 90 days</mat-option>
@@ -206,11 +211,18 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
                       @for (tag of transaction.tags; track tag) {
                         <span class="pill tag-pill">{{ tag }}</span>
                       }
-                      @if (transaction.attachmentUrl) {
-                        <button mat-stroked-button type="button" class="attachment-pill" (click)="previewAttachment.set(transaction)">
+                      @if (attachmentOpenHref(transaction); as attachHref) {
+                        <a
+                          mat-stroked-button
+                          class="attachment-pill"
+                          [href]="attachHref"
+                          target="_blank"
+                          rel="noreferrer"
+                          [attr.aria-label]="'Open attachment for ' + (transaction.description || 'transaction')"
+                        >
                           <mat-icon aria-hidden="true">attach_file</mat-icon>
                           Attachment
-                        </button>
+                        </a>
                       }
                     </div>
                     <span class="amount-cell" [class.credit]="transaction.type === 'INCOME'" [class.debit]="transaction.type === 'EXPENSE'">
@@ -267,15 +279,6 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
             }
           </mat-card-content>
         </mat-card>
-
-        @if (previewAttachment(); as transaction) {
-          <aside class="attachment-drawer">
-            <button mat-button type="button" (click)="previewAttachment.set(null)">Close</button>
-            <h2>Attachment</h2>
-            <p>{{ transaction.description || transaction.id }}</p>
-            <a mat-flat-button [href]="transaction.attachmentUrl" target="_blank" rel="noreferrer">Open receipt</a>
-          </aside>
-        }
       </div>
     </section>
   `,
@@ -302,6 +305,11 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
 
       .header-actions .mat-mdc-button-base mat-icon {
         margin-right: 6px;
+      }
+
+      .disabled-link {
+        pointer-events: none;
+        opacity: 0.55;
       }
 
       .primary-action {
@@ -521,6 +529,12 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
         border-radius: 999px;
       }
 
+      a.attachment-pill {
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+      }
+
       .attachment-pill mat-icon {
         margin-right: 4px;
         font-size: 18px;
@@ -606,19 +620,6 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
         --mdc-filled-button-label-text-color: #ffffff;
       }
 
-      .attachment-drawer {
-        position: fixed;
-        right: 0;
-        top: 64px;
-        bottom: 0;
-        width: min(360px, 90vw);
-        background: white;
-        border-left: 1px solid #d8dee9;
-        box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
-        padding: 20px;
-        z-index: 20;
-      }
-
       @media (max-width: 900px) {
         .transactions-header {
           flex-direction: column;
@@ -661,6 +662,7 @@ export class TransactionListComponent {
   readonly categoryService = inject(CategoryService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
 
   readonly search = signal('');
   readonly accountId = signal('');
@@ -671,12 +673,11 @@ export class TransactionListComponent {
   readonly dateTo = signal('');
   readonly amountMin = signal<number | null>(null);
   readonly amountMax = signal<number | null>(null);
-  readonly datePreset = signal<DateRangePreset>('LAST_30');
+  readonly datePreset = signal<DateRangePreset>('THIS_MONTH');
   readonly showAdvancedFilters = signal(false);
   readonly page = signal(0);
   readonly selected = signal<Set<string>>(new Set());
   readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
-  readonly previewAttachment = signal<Transaction | null>(null);
   private readonly pageSize = 20;
 
   readonly pageStart = computed(() => {
@@ -736,7 +737,18 @@ export class TransactionListComponent {
   }));
 
   constructor() {
-    this.applyDatePreset('LAST_30');
+    this.applyDatePreset('THIS_MONTH');
+  }
+
+  /** Primary attachment URL, or first prior URL if there is no current attachment. */
+  attachmentOpenHref(transaction: Transaction): string | null {
+    const primary = transaction.attachmentUrl?.trim();
+    if (primary) {
+      return primary;
+    }
+    const priors = transaction.priorAttachmentUrls ?? [];
+    const first = priors.map((u) => u.trim()).find((u) => u.length > 0);
+    return first ?? null;
   }
 
   openCreate(): void {
@@ -750,13 +762,7 @@ export class TransactionListComponent {
   }
 
   openEdit(transaction: Transaction): void {
-    this.dialog.open(TransactionFormDialogComponent, {
-      data: { transaction, accounts: this.accountService.accounts(), categories: this.categoryService.categories() }
-    }).afterClosed().subscribe((result) => {
-      if (result) {
-        this.transactionService.updateTransactionMutation.mutate({ transactionId: transaction.id, request: result });
-      }
-    });
+    this.router.navigate(['/transactions', transaction.id, 'edit']);
   }
 
   delete(transaction: Transaction): void {
@@ -844,7 +850,7 @@ export class TransactionListComponent {
       this.tag().trim() ||
       this.amountMin() != null ||
       this.amountMax() != null ||
-      this.datePreset() !== 'LAST_30'
+      this.datePreset() !== 'THIS_MONTH'
     );
   }
 
@@ -857,12 +863,19 @@ export class TransactionListComponent {
     this.amountMin.set(null);
     this.amountMax.set(null);
     this.showAdvancedFilters.set(false);
-    this.applyDatePreset('LAST_30');
+    this.applyDatePreset('THIS_MONTH');
     this.resetPage();
   }
 
   applyDatePreset(preset: DateRangePreset): void {
     this.datePreset.set(preset);
+    if (!preset) {
+      this.dateFrom.set('');
+      this.dateTo.set('');
+      this.resetPage();
+      return;
+    }
+
     const today = new Date();
     const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     const endOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);

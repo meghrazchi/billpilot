@@ -53,7 +53,7 @@ export class BudgetService {
   }
 
   private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.activeWorkspace()?.id;
+    const workspaceId = this.workspaceService.apiWorkspaceId();
     if (!workspaceId) {
       throw new Error('Select or create a workspace first');
     }

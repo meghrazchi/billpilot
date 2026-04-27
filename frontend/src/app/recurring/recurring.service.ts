@@ -10,7 +10,7 @@ export class RecurringService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
   private readonly workspaceService = inject(WorkspaceService);
-  private readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
+  private readonly activeWorkspaceId = computed(() => this.workspaceService.apiWorkspaceId());
 
   readonly rulesQuery = injectQuery(() => ({
     queryKey: ['recurring-rules', this.activeWorkspaceId() ?? 'none'],
@@ -77,7 +77,7 @@ export class RecurringService {
   }
 
   private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.activeWorkspace()?.id;
+    const workspaceId = this.workspaceService.apiWorkspaceId();
     if (!workspaceId) {
       throw new Error('Select or create a workspace first');
     }

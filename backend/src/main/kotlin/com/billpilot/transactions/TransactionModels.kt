@@ -84,6 +84,10 @@ class Transaction(
     @Column(length = 1000)
     var attachmentUrl: String? = null,
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "prior_attachment_urls", nullable = false, columnDefinition = "jsonb")
+    var priorAttachmentUrls: MutableList<String> = mutableListOf(),
+
     @Column(nullable = false)
     var createdBy: String,
 

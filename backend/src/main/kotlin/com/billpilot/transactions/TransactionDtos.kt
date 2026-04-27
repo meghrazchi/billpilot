@@ -20,7 +20,8 @@ data class TransactionRequest @JsonCreator constructor(
     @JsonProperty("description") val description: String? = null,
     @JsonProperty("notes") val notes: String? = null,
     @JsonProperty("tags") val tags: Set<String> = emptySet(),
-    @JsonProperty("attachmentUrl") val attachmentUrl: String? = null
+    @JsonProperty("attachmentUrl") val attachmentUrl: String? = null,
+    @JsonProperty("priorAttachmentUrls") val priorAttachmentUrls: List<String>? = null
 )
 
 data class BulkUpdateTransactionsRequest @JsonCreator constructor(
@@ -54,6 +55,7 @@ data class TransactionResponse(
     val notes: String?,
     val tags: Set<String>,
     val attachmentUrl: String?,
+    val priorAttachmentUrls: List<String>,
     val createdBy: String,
     val createdAt: Instant,
     val updatedAt: Instant

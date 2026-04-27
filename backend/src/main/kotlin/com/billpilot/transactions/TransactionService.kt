@@ -132,6 +132,11 @@ class TransactionService(
         val currency = (request.currency ?: account.currency).currencyCode()
         validateTransaction(account, destination, category, request.type, currency)
 
+        val newAttachmentUrl = request.attachmentUrl.clean()
+        val oldAttachmentUrl = transaction.attachmentUrl.clean()
+        val attachmentUrlChanged = oldAttachmentUrl != newAttachmentUrl
+        mergePriorAttachments(transaction, newAttachmentUrl, request.priorAttachmentUrls, attachmentUrlChanged)
+
         transaction.account = account
         transaction.destinationAccount = destination
         transaction.type = request.type
@@ -141,7 +146,7 @@ class TransactionService(
         transaction.date = request.date
         transaction.description = request.description.clean()
         transaction.notes = request.notes.clean()
-        transaction.attachmentUrl = request.attachmentUrl.clean()
+        transaction.attachmentUrl = newAttachmentUrl
         transaction.tags = request.tags.normalizedTags().toMutableSet()
         transaction.updatedAt = Instant.now()
         applyEffects(transaction)
@@ -341,6 +346,37 @@ class TransactionService(
         return value
     }
 
+    private fun mergePriorAttachments(
+        transaction: Transaction,
+        newAttachmentUrl: String?,
+        clientPriorSnapshot: List<String>?,
+        attachmentUrlChanged: Boolean
+    ) {
+        if (!attachmentUrlChanged) {
+            return
+        }
+        val newClean = newAttachmentUrl.clean()
+        val oldClean = transaction.attachmentUrl.clean()
+        val merged = transaction.priorAttachmentUrls.toMutableList()
+        if (oldClean != null) {
+            merged.remove(oldClean)
+            merged.add(0, oldClean)
+        }
+        clientPriorSnapshot
+            ?.mapNotNull { it.clean() }
+            ?.filter { it != newClean }
+            ?.distinct()
+            ?.take(25)
+            ?.reversed()
+            ?.forEach { url ->
+                merged.remove(url)
+                merged.add(0, url)
+            }
+        val capped = merged.take(40)
+        transaction.priorAttachmentUrls.clear()
+        transaction.priorAttachmentUrls.addAll(capped)
+    }
+
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
     private fun Set<String>.normalizedTags(): Set<String> = mapNotNull { it.trim().lowercase().takeIf(String::isNotBlank) }.toSet()
 
@@ -365,6 +401,7 @@ class TransactionService(
             notes = notes,
             tags = tags,
             attachmentUrl = attachmentUrl,
+            priorAttachmentUrls = priorAttachmentUrls.toList(),
             createdBy = createdBy,
             createdAt = createdAt,
             updatedAt = updatedAt

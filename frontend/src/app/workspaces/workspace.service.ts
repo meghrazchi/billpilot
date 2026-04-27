@@ -35,6 +35,22 @@ export class WorkspaceService {
     this.workspaces().find((workspace) => workspace.id === this.activeWorkspaceId()) ?? this.workspaces()[0] ?? null
   );
 
+  /**
+   * UUID for X-Workspace-Id (and TanStack keys) before `workspaces` has loaded: uses the persisted
+   * selection from localStorage so API calls do not throw while `activeWorkspace()` is still null.
+   */
+  readonly apiWorkspaceId = computed<string | null>(() => {
+    const list = this.workspaces();
+    const stored = this.activeWorkspaceId();
+    if (list.length === 0) {
+      return stored;
+    }
+    if (stored && list.some((workspace) => workspace.id === stored)) {
+      return stored;
+    }
+    return list[0]?.id ?? null;
+  });
+
   readonly workspaceDetailQuery = injectQuery(() => ({
     queryKey: ['workspace-detail', this.activeWorkspace()?.id ?? 'none'],
     queryFn: () => {
