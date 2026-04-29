@@ -26,7 +26,9 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.Locale
 import java.util.Base64
 import java.util.UUID
 
@@ -271,12 +273,55 @@ private fun ByteArray.sha256(): String {
     return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
 
-private fun String?.toLocalDateOrNull(): LocalDate? {
+internal fun String?.toLocalDateOrNull(): LocalDate? {
     if (this.isNullOrBlank()) return null
-    return try {
-        LocalDate.parse(this)
-    } catch (_: DateTimeParseException) {
-        null
+    val value = trim()
+    if (isAmbiguousNumericDayMonth(value)) return null
+    parseLocalDate(value)?.let { return it }
+
+    val dateOnly = value.substringBefore('T').substringBefore(' ')
+    if (dateOnly != value) {
+        parseLocalDate(dateOnly)?.let { return it }
+    }
+
+    val normalized = value
+        .replace(',', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    return parseLocalDate(normalized)
+}
+
+private fun isAmbiguousNumericDayMonth(value: String): Boolean {
+    val match = Regex("^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$").matchEntire(value) ?: return false
+    val first = match.groupValues[1].toIntOrNull() ?: return false
+    val second = match.groupValues[2].toIntOrNull() ?: return false
+    return first in 1..12 && second in 1..12
+}
+
+private fun parseLocalDate(value: String): LocalDate? {
+    val formatters = listOf(
+        DateTimeFormatter.ISO_LOCAL_DATE,
+        DateTimeFormatter.ofPattern("d.M.uuuu"),
+        DateTimeFormatter.ofPattern("d/M/uuuu"),
+        DateTimeFormatter.ofPattern("M/d/uuuu"),
+        DateTimeFormatter.ofPattern("d-M-uuuu"),
+        DateTimeFormatter.ofPattern("M-d-uuuu"),
+        DateTimeFormatter.ofPattern("uuuu/M/d"),
+        DateTimeFormatter.ofPattern("uuuu.M.d"),
+        DateTimeFormatter.ofPattern("uuuu-M-d"),
+        DateTimeFormatter.ofPattern("MMM d uuuu", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("MMMM d uuuu", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.ENGLISH)
+    )
+
+    return formatters.firstNotNullOfOrNull { formatter ->
+        try {
+            LocalDate.parse(value, formatter)
+        } catch (_: DateTimeParseException) {
+            null
+        }
     }
 }
 

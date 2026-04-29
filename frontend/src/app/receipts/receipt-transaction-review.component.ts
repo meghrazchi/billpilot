@@ -4,9 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatNativeDateModule } from '@angular/material/core';
 import { MatSelectModule } from '@angular/material/select';
 import { AccountService } from '../accounts/account.service';
 import { CategoryService } from '../categories/category.service';
@@ -24,9 +26,11 @@ import { TransactionType } from '../transactions/transaction.models';
     NgOptimizedImage,
     MatButtonModule,
     MatCardModule,
+    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatNativeDateModule,
     MatSelectModule
   ],
   template: `
@@ -138,7 +142,16 @@ import { TransactionType } from '../transactions/transaction.models';
 
                   <mat-form-field appearance="outline">
                     <mat-label>Date</mat-label>
-                    <input matInput type="date" [ngModel]="date()" (ngModelChange)="date.set($event)" />
+                    <input
+                      matInput
+                      readonly
+                      [matDatepicker]="receiptDatePicker"
+                      [ngModel]="datePickerValue()"
+                      (ngModelChange)="onDatePicked($event)"
+                      (click)="receiptDatePicker.open()"
+                    />
+                    <mat-datepicker-toggle matIconSuffix [for]="receiptDatePicker"></mat-datepicker-toggle>
+                    <mat-datepicker #receiptDatePicker></mat-datepicker>
                   </mat-form-field>
 
                   <mat-form-field appearance="outline">
@@ -404,6 +417,7 @@ export class ReceiptTransactionReviewComponent {
   readonly amount = signal<number>(0);
   readonly currency = signal('USD');
   readonly date = signal(new Date().toISOString().slice(0, 10));
+  readonly datePickerValue = signal<Date | null>(new Date());
   readonly description = signal('');
   readonly notes = signal('');
   readonly tagsText = signal('');
@@ -493,7 +507,9 @@ export class ReceiptTransactionReviewComponent {
     this.categoryId.set('');
     this.amount.set(0);
     this.currency.set('USD');
-    this.date.set(new Date().toISOString().slice(0, 10));
+    const today = new Date();
+    this.date.set(this.toIsoLocalDate(today));
+    this.datePickerValue.set(today);
     this.description.set('');
     this.notes.set('');
     this.tagsText.set('');
@@ -512,7 +528,13 @@ export class ReceiptTransactionReviewComponent {
     this.categoryId.set(categories.find((category) => category.id === data?.categoryIdSuggestion)?.id ?? categories[0]?.id ?? '');
     this.amount.set(Number(data?.total ?? 0));
     this.currency.set((data?.currency ?? this.accountService.activeAccounts()[0]?.currency ?? 'USD').toUpperCase());
-    this.date.set(data?.transactionDate ?? new Date().toISOString().slice(0, 10));
+    const preferredDate =
+      data?.docType === 'INVOICE' || data?.docType === 'BILL_NOTICE'
+        ? data?.invoiceDate ?? data?.dueOrDebitDate ?? data?.transactionDate
+        : data?.transactionDate ?? data?.invoiceDate ?? data?.dueOrDebitDate;
+    const resolvedDate = preferredDate ? this.parseIsoDate(preferredDate) : new Date();
+    this.date.set(this.toIsoLocalDate(resolvedDate));
+    this.datePickerValue.set(resolvedDate);
     this.description.set(data?.merchantName ?? '');
     this.notes.set(this.prefillNotes(result));
     this.tagsText.set(data?.docType === 'INVOICE' || data?.docType === 'BILL_NOTICE' ? 'invoice' : '');
@@ -539,5 +561,25 @@ export class ReceiptTransactionReviewComponent {
       return String((error as { message?: string }).message || fallback);
     }
     return fallback;
+  }
+
+  onDatePicked(value: Date | null): void {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) return;
+    this.datePickerValue.set(value);
+    this.date.set(this.toIsoLocalDate(value));
+  }
+
+  private parseIsoDate(value: string): Date {
+    const parts = value.split('-').map((part) => Number(part));
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return new Date();
+    const [year, month, day] = parts;
+    return new Date(year, month - 1, day);
+  }
+
+  private toIsoLocalDate(value: Date): string {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 }

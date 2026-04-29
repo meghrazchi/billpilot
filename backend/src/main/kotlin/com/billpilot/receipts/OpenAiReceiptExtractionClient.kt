@@ -37,9 +37,17 @@ class OpenAiReceiptExtractionClient(
         }
 
         val categoriesJson = objectMapper.writeValueAsString(categories)
+        val effectiveVisionDetail = when (visionDetail.trim().lowercase()) {
+            "low" -> "high"
+            "high", "auto" -> visionDetail.trim().lowercase()
+            else -> "high"
+        }
         val userPrompt = """
             Extract receipt/invoice data and return only valid JSON matching schema.
             The image may be in any language.
+            Return transactionDate, invoiceDate, and dueOrDebitDate as ISO dates in yyyy-MM-dd format.
+            The year must match the visible digits exactly. Do not infer or correct the year from context.
+            If a visible date cannot be converted to yyyy-MM-dd with confidence, return null for that date.
             Always infer ISO currency code when possible.
             Suggest category only from the given category options.
             If uncertain, return null for categoryId.
@@ -52,7 +60,7 @@ class OpenAiReceiptExtractionClient(
         val dataUrl = "data:$contentType;base64,$base64"
         val request = mapOf(
             "model" to model,
-            "temperature" to 0.1,
+            "temperature" to 0.0,
             "messages" to listOf(
                 mapOf(
                     "role" to "system",
@@ -66,7 +74,7 @@ class OpenAiReceiptExtractionClient(
                             "type" to "image_url",
                             "image_url" to mapOf(
                                 "url" to dataUrl,
-                                "detail" to visionDetail
+                                "detail" to effectiveVisionDetail
                             )
                         )
                     )
@@ -115,9 +123,9 @@ class OpenAiReceiptExtractionClient(
                 "languageHint" to nullableString(),
                 "merchantName" to nullableString(),
                 "transactionTypeHint" to enumType("INCOME", "EXPENSE", "TRANSFER"),
-                "transactionDate" to nullableString(),
-                "invoiceDate" to nullableString(),
-                "dueOrDebitDate" to nullableString(),
+                "transactionDate" to nullableDateString(),
+                "invoiceDate" to nullableDateString(),
+                "dueOrDebitDate" to nullableDateString(),
                 "currency" to nullableString(),
                 "total" to nullableNumber(),
                 "taxTotal" to nullableNumber(),
@@ -204,6 +212,12 @@ class OpenAiReceiptExtractionClient(
     private fun nullableEnumType(vararg values: String): Map<String, Any> =
         mapOf("type" to listOf("string", "null"), "enum" to values.toList() + listOf(null))
     private fun nullableString(): Map<String, Any> = mapOf("type" to listOf("string", "null"))
+    private fun nullableDateString(): Map<String, Any> =
+        mapOf(
+            "type" to listOf("string", "null"),
+            "pattern" to "^\\d{4}-\\d{2}-\\d{2}$",
+            "description" to "ISO date in yyyy-MM-dd format, or null if unknown"
+        )
     private fun nullableNumber(): Map<String, Any> = mapOf("type" to listOf("number", "null"))
 }
 
@@ -218,4 +232,3 @@ data class OpenAiChoice(
 data class OpenAiMessage(
     val content: String? = null
 )
-
