@@ -15,6 +15,8 @@ import { InvoiceTemplate, RecurringRule, RecurringRunStatus, WorkspaceRecurringR
 import { RecurringActivityDialogComponent } from './recurring-activity-dialog.component';
 import { RecurringRuleDialogComponent } from './recurring-rule-dialog.component';
 import { RecurringService } from './recurring.service';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/translate.pipe';
 
 type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
 
@@ -28,7 +30,8 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
     MatDialogModule,
     MatIconModule,
     MatInputModule,
-    MatTooltipModule
+    MatTooltipModule,
+    TranslatePipe
   ],
   template: `
     <section class="page-shell">
@@ -134,12 +137,12 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
               <mat-card appearance="outlined" class="search-card">
                 <mat-card-content class="search-row">
                   <mat-icon aria-hidden="true" class="search-icon">search</mat-icon>
-                  <input
-                    matInput
-                    placeholder="Search rules..."
-                    [value]="search()"
-                    (input)="onSearchInput($event)"
-                    [disabled]="!activeWorkspaceId()"
+                    <input
+                      matInput
+                      [placeholder]="'recurring.searchRulesPlaceholder' | t"
+                      [value]="search()"
+                      (input)="onSearchInput($event)"
+                      [disabled]="!activeWorkspaceId()"
                   />
                   @if (statusFilter()) {
                     <span class="chip">{{ statusFilterLabel() }}</span>
@@ -235,9 +238,9 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
             <mat-card appearance="outlined" class="aside-card">
               <mat-card-content>
                 <div class="aside-head">
-                  <strong>Activity Log</strong>
+                  <strong>{{ 'recurring.activityLog' | t }}</strong>
                   <button mat-button type="button" class="aside-link" (click)="openActivityLog()" [disabled]="!activeWorkspaceId()">
-                    View all
+                    {{ 'recurring.viewAll' | t }}
                   </button>
                 </div>
 
@@ -253,15 +256,15 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
                         <mat-icon aria-hidden="true">{{ activityIcon(item.status) }}</mat-icon>
                       </span>
                       <div class="activity-text">
-                        <strong>{{ item.ruleName }} Run</strong>
+                        <strong>{{ item.ruleName }} {{ 'recurring.runLabel' | t }}</strong>
                         <span class="activity-sub" [class.error-text]="item.status === 'FAILED'">{{ activityMessage(item) }}</span>
                       </div>
                       <small class="activity-time">{{ timeAgo(item.runAt) }}</small>
                     </div>
                   } @empty {
                     <div class="empty-small">
-                      <strong>No activity yet.</strong>
-                      <span>Runs will appear here after your rules execute.</span>
+                      <strong>{{ 'recurring.noActivityYet' | t }}</strong>
+                      <span>{{ 'recurring.runsAppearAfterExecute' | t }}</span>
                     </div>
                   }
                 </div>
@@ -270,15 +273,15 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
 
             <mat-card appearance="outlined" class="aside-card optimize-card">
               <mat-card-content>
-                <strong class="optimize-title">Rule Optimization</strong>
+                <strong class="optimize-title">{{ 'recurring.ruleOptimization' | t }}</strong>
                 <p class="optimize-copy">
-                  Based on your spending patterns, we recommend consolidating 3 vendor rules into 1 aggregate rule.
+                  {{ 'recurring.optimizationRecommendation' | t }}
                 </p>
                 <div class="optimize-pill">
-                  <span>Potential Savings</span>
+                  <span>{{ 'recurring.potentialSavings' | t }}</span>
                   <strong>{{ potentialSavingsLabel() }}</strong>
                 </div>
-                <button mat-flat-button type="button" class="optimize-button" disabled>Apply Suggestion</button>
+                <button mat-flat-button type="button" class="optimize-button" disabled>{{ 'recurring.applySuggestion' | t }}</button>
               </mat-card-content>
             </mat-card>
 
@@ -286,7 +289,7 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
               <mat-card-content>
                 <div class="calendar-head">
                   <mat-icon aria-hidden="true">calendar_today</mat-icon>
-                  <strong>Calendar View</strong>
+                  <strong>{{ 'recurring.calendarView' | t }}</strong>
                 </div>
                 <div class="calendar-grid">
                   @for (label of weekdayLabels; track label) {
@@ -1000,6 +1003,7 @@ type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
 })
 export class RecurringRulesPageComponent {
   readonly recurringService = inject(RecurringService);
+  private readonly i18n = inject(I18nService);
   private readonly accountService = inject(AccountService);
   private readonly categoryService = inject(CategoryService);
   private readonly dialog = inject(MatDialog);
@@ -1257,9 +1261,9 @@ export class RecurringRulesPageComponent {
   }
 
   activityMessage(item: WorkspaceRecurringRun): string {
-    if (item.status === 'FAILED') return item.message || 'Execution failed';
-    if (item.status === 'SKIPPED') return item.message || 'Skipped';
-    return item.message || 'Executed successfully';
+    if (item.status === 'FAILED') return item.message || this.i18n.t('recurring.executionFailed');
+    if (item.status === 'SKIPPED') return item.message || this.i18n.t('recurring.skipped');
+    return item.message || this.i18n.t('recurring.executedSuccessfully');
   }
 
   timeAgo(iso: string): string {

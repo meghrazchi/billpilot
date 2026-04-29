@@ -7,20 +7,20 @@
         </span>
         <span>
           <strong>{{ appName }}</strong>
-          <small>Financial Management</small>
+          <small>{{ 'app.tagline' | t }}</small>
         </span>
       </a>
 
       <nav class="side-nav" aria-label="Primary">
-        <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
-        <a routerLink="/transactions" routerLinkActive="active">Transactions</a>
-        <a routerLink="/budgets" routerLinkActive="active">Budgets</a>
-        <a routerLink="/reports" routerLinkActive="active">Reports</a>
-        <a routerLink="/accounts" routerLinkActive="active">Accounts</a>
-        <a routerLink="/categories" routerLinkActive="active">Categories</a>
-        <a routerLink="/recurring" routerLinkActive="active">Recurring</a>
-        <a routerLink="/workspaces" routerLinkActive="active">Workspace</a>
-        <a routerLink="/profile" routerLinkActive="active">Profile</a>
+        <a routerLink="/dashboard" routerLinkActive="active">{{ 'menu.dashboard' | t }}</a>
+        <a routerLink="/transactions" routerLinkActive="active">{{ 'menu.transactions' | t }}</a>
+        <a routerLink="/budgets" routerLinkActive="active">{{ 'menu.budgets' | t }}</a>
+        <a routerLink="/reports" routerLinkActive="active">{{ 'menu.reports' | t }}</a>
+        <a routerLink="/accounts" routerLinkActive="active">{{ 'menu.accounts' | t }}</a>
+        <a routerLink="/categories" routerLinkActive="active">{{ 'menu.categories' | t }}</a>
+        <a routerLink="/recurring" routerLinkActive="active">{{ 'menu.recurring' | t }}</a>
+        <a routerLink="/workspaces" routerLinkActive="active">{{ 'menu.workspace' | t }}</a>
+        <a routerLink="/profile" routerLinkActive="active">{{ 'menu.profile' | t }}</a>
       </nav>
     </aside>
 
@@ -29,7 +29,7 @@
         <span class="toolbar-spacer"></span>
         @if (workspaceService.activeWorkspace(); as activeWorkspace) {
           <mat-form-field class="workspace-select" appearance="outline">
-            <mat-label>Workspace</mat-label>
+            <mat-label>{{ 'toolbar.workspace' | t }}</mat-label>
             <mat-select [value]="activeWorkspace.id" (selectionChange)="workspaceService.setActiveWorkspace($event.value)">
               @for (workspace of workspaceService.workspaces(); track workspace.id) {
                 <mat-option [value]="workspace.id">{{ workspace.name }}</mat-option>
@@ -37,13 +37,21 @@
             </mat-select>
           </mat-form-field>
         }
-        <button class="header-icon-button" type="button" mat-icon-button aria-label="Notifications">
+        <mat-form-field class="workspace-select" appearance="outline">
+          <mat-label>{{ 'lang.label' | t }}</mat-label>
+          <mat-select [value]="i18n.language()" (selectionChange)="i18n.setLanguage($event.value)">
+            @for (language of languages; track language) {
+              <mat-option [value]="language">{{ ('lang.' + language) | t }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button class="header-icon-button" type="button" mat-icon-button [attr.aria-label]="'toolbar.notifications' | t">
           <mat-icon>notifications</mat-icon>
         </button>
-        <button class="header-icon-button" type="button" mat-icon-button aria-label="Help">
+        <button class="header-icon-button" type="button" mat-icon-button [attr.aria-label]="'toolbar.help' | t">
           <mat-icon>help_outline</mat-icon>
         </button>
-        <button class="profile-button" type="button" mat-button [matMenuTriggerFor]="profileMenu" aria-label="Open profile menu">
+        <button class="profile-button" type="button" mat-button [matMenuTriggerFor]="profileMenu" [attr.aria-label]="'toolbar.openProfileMenu' | t">
           <mat-icon>account_circle</mat-icon>
           <span>{{ displayName() }}</span>
           <mat-icon class="chevron">expand_more</mat-icon>
@@ -51,20 +59,20 @@
         <mat-menu #profileMenu="matMenu" xPosition="before">
           <a mat-menu-item routerLink="/profile">
             <mat-icon>person</mat-icon>
-            <span>View profile</span>
+            <span>{{ 'menu.viewProfile' | t }}</span>
           </a>
           <a mat-menu-item routerLink="/profile">
             <mat-icon>settings</mat-icon>
-            <span>Settings</span>
+            <span>{{ 'menu.settings' | t }}</span>
           </a>
           <button mat-menu-item type="button" (click)="authActions.logout()">
             <mat-icon>logout</mat-icon>
-            <span>Logout</span>
+            <span>{{ 'menu.logout' | t }}</span>
           </button>
         </mat-menu>
       </mat-toolbar>
 
-      <main>
+      <main appAutoTranslate>
         <router-outlet />
       </main>
     </div>
@@ -78,9 +86,19 @@
       <span>{{ appName }}</span>
     </a>
     <span class="toolbar-spacer"></span>
-    <button mat-button type="button" (click)="authActions.signUp()">Sign up</button>
-    <button mat-flat-button type="button" (click)="authActions.login()">Log in</button>
+    <mat-form-field class="workspace-select" appearance="outline">
+      <mat-label>{{ 'lang.label' | t }}</mat-label>
+      <mat-select [value]="i18n.language()" (selectionChange)="i18n.setLanguage($event.value)">
+        @for (language of languages; track language) {
+          <mat-option [value]="language">{{ ('lang.' + language) | t }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-button type="button" (click)="authActions.signUp()">{{ 'auth.signUp' | t }}</button>
+    <button mat-flat-button type="button" (click)="authActions.login()">{{ 'auth.login' | t }}</button>
   </mat-toolbar>
 
-  <router-outlet />
+  <div appAutoTranslate>
+    <router-outlet />
+  </div>
 }

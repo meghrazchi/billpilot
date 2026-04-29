@@ -280,6 +280,9 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
       }
 
       .control ::ng-deep .mat-mdc-form-field-icon-prefix {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         padding-right: 8px;
       }
 
@@ -288,6 +291,8 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
         height: 18px;
         font-size: 18px;
         line-height: 18px;
+        display: block;
+        margin: 0;
         color: #64748b;
       }
 
@@ -304,6 +309,9 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
         height: 18px;
         font-size: 18px;
         line-height: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         margin-right: 8px;
       }
 
@@ -372,20 +380,19 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
         width: 34px;
         height: 34px;
         border-radius: 12px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        display: inline-grid;
+        place-items: center;
         flex: 0 0 auto;
+        overflow: hidden;
       }
 
       .card-icon mat-icon {
-        width: 18px;
-        height: 18px;
+        width: 100%;
+        height: 100%;
         font-size: 18px;
-        line-height: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        line-height: 34px;
+        display: block;
+        text-align: center;
         margin: 0;
       }
 
@@ -694,6 +701,10 @@ type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
         width: 16px;
         height: 16px;
         font-size: 16px;
+        line-height: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
 
       .reminders {

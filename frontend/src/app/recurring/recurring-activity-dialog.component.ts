@@ -4,6 +4,8 @@ import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { WorkspaceRecurringRun } from './recurring.models';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { I18nService } from '../i18n/i18n.service';
 
 export interface RecurringActivityDialogData {
   runs: WorkspaceRecurringRun[];
@@ -11,9 +13,9 @@ export interface RecurringActivityDialogData {
 
 @Component({
   selector: 'app-recurring-activity-dialog',
-  imports: [DatePipe, MatButtonModule, MatDialogModule, MatIconModule],
+  imports: [DatePipe, MatButtonModule, MatDialogModule, MatIconModule, TranslatePipe],
   template: `
-    <h2 mat-dialog-title>Activity Log</h2>
+    <h2 mat-dialog-title>{{ 'recurring.activityLog' | t }}</h2>
     <mat-dialog-content class="dialog-content">
       @for (item of data.runs; track item.id) {
         <div class="row">
@@ -33,13 +35,13 @@ export interface RecurringActivityDialogData {
         </div>
       } @empty {
         <div class="empty">
-          <strong>No activity yet.</strong>
-          <span>Runs will appear here after your rules execute.</span>
+          <strong>{{ 'recurring.noActivityYet' | t }}</strong>
+          <span>{{ 'recurring.runsAppearAfterExecute' | t }}</span>
         </div>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Close</button>
+      <button mat-button type="button" mat-dialog-close>{{ 'common.close' | t }}</button>
     </mat-dialog-actions>
   `,
   styles: [
@@ -147,6 +149,7 @@ export interface RecurringActivityDialogData {
 })
 export class RecurringActivityDialogComponent {
   readonly data = inject<RecurringActivityDialogData>(MAT_DIALOG_DATA);
+  private readonly i18n = inject(I18nService);
 
   tone(status: WorkspaceRecurringRun['status']): string {
     if (status === 'SUCCESS') return 'success';
@@ -161,8 +164,8 @@ export class RecurringActivityDialogComponent {
   }
 
   message(item: WorkspaceRecurringRun): string {
-    if (item.status === 'FAILED') return item.message || 'Execution failed';
-    if (item.status === 'SKIPPED') return item.message || 'Skipped';
-    return item.message || 'Executed successfully';
+    if (item.status === 'FAILED') return item.message || this.i18n.t('recurring.executionFailed');
+    if (item.status === 'SKIPPED') return item.message || this.i18n.t('recurring.skipped');
+    return item.message || this.i18n.t('recurring.executedSuccessfully');
   }
 }
