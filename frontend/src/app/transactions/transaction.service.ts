@@ -1,8 +1,7 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { injectMutation, QueryClient } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
-import { WorkspaceService } from '../workspaces/workspace.service';
 import {
   BulkActionResponse,
   BulkDeleteTransactionsRequest,
@@ -12,58 +11,59 @@ import {
   TransactionPage,
   TransactionRequest
 } from './transaction.models';
+import { WorkspaceRequestContext } from '../shared/workspace-request-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class TransactionService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
-  private readonly workspaceService = inject(WorkspaceService);
+  private readonly workspaceRequestContext = inject(WorkspaceRequestContext);
 
   readonly createTransactionMutation = injectMutation(() => ({
     mutationFn: (request: TransactionRequest) =>
-      lastValueFrom(this.http.post<Transaction>('/api/transactions', request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.post<Transaction>('/api/transactions', request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateTransactionQueries()
   }));
 
   readonly updateTransactionMutation = injectMutation(() => ({
     mutationFn: ({ transactionId, request }: { transactionId: string; request: TransactionRequest }) =>
-      lastValueFrom(this.http.patch<Transaction>(`/api/transactions/${transactionId}`, request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.patch<Transaction>(`/api/transactions/${transactionId}`, request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateTransactionQueries()
   }));
 
   readonly deleteTransactionMutation = injectMutation(() => ({
     mutationFn: (transactionId: string) =>
-      lastValueFrom(this.http.delete<void>(`/api/transactions/${transactionId}`, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.delete<void>(`/api/transactions/${transactionId}`, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateTransactionQueries()
   }));
 
   readonly bulkUpdateMutation = injectMutation(() => ({
     mutationFn: (request: BulkUpdateTransactionsRequest) =>
-      lastValueFrom(this.http.post<BulkActionResponse>('/api/transactions/bulk-update', request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.post<BulkActionResponse>('/api/transactions/bulk-update', request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateTransactionQueries()
   }));
 
   readonly bulkDeleteMutation = injectMutation(() => ({
     mutationFn: (request: BulkDeleteTransactionsRequest) =>
-      lastValueFrom(this.http.post<BulkActionResponse>('/api/transactions/bulk-delete', request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.post<BulkActionResponse>('/api/transactions/bulk-delete', request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateTransactionQueries()
   }));
 
   list(filters: TransactionFilters): Promise<TransactionPage> {
     return lastValueFrom(
       this.http.get<TransactionPage>('/api/transactions', {
-        headers: this.workspaceHeaders(),
+        headers: this.workspaceRequestContext.headers(),
         params: this.params(filters)
       })
     );
   }
 
   get(transactionId: string): Promise<Transaction> {
-    return lastValueFrom(this.http.get<Transaction>(`/api/transactions/${transactionId}`, { headers: this.workspaceHeaders() }));
+    return lastValueFrom(this.http.get<Transaction>(`/api/transactions/${transactionId}`, { headers: this.workspaceRequestContext.headers() }));
   }
 
   update(transactionId: string, request: TransactionRequest): Promise<Transaction> {
-    return lastValueFrom(this.http.patch<Transaction>(`/api/transactions/${transactionId}`, request, { headers: this.workspaceHeaders() }));
+    return lastValueFrom(this.http.patch<Transaction>(`/api/transactions/${transactionId}`, request, { headers: this.workspaceRequestContext.headers() }));
   }
 
   invalidateTransactionQueries(): void {
@@ -85,11 +85,4 @@ export class TransactionService {
     return params;
   }
 
-  private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.apiWorkspaceId();
-    if (!workspaceId) {
-      throw new Error('Select or create a workspace first');
-    }
-    return new HttpHeaders({ 'X-Workspace-Id': workspaceId });
-  }
 }

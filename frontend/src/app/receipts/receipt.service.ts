@@ -1,8 +1,7 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { injectMutation, QueryClient } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
-import { WorkspaceService } from '../workspaces/workspace.service';
 import {
   AttachmentResponse,
   ConfirmReceiptTransactionRequest,
@@ -10,11 +9,12 @@ import {
   CreateReceiptExtractionRequest,
   ReceiptExtractionResponse
 } from './receipt.models';
+import { WorkspaceRequestContext } from '../shared/workspace-request-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class ReceiptService {
   private readonly http = inject(HttpClient);
-  private readonly workspaceService = inject(WorkspaceService);
+  private readonly workspaceRequestContext = inject(WorkspaceRequestContext);
   private readonly queryClient = inject(QueryClient);
 
   readonly uploadAttachmentMutation = injectMutation(() => ({
@@ -39,19 +39,19 @@ export class ReceiptService {
     const formData = new FormData();
     formData.append('file', file);
     return lastValueFrom(
-      this.http.post<AttachmentResponse>('/api/receipts/attachments', formData, { headers: this.workspaceHeaders() })
+      this.http.post<AttachmentResponse>('/api/receipts/attachments', formData, { headers: this.workspaceRequestContext.headers() })
     );
   }
 
   createExtraction(request: CreateReceiptExtractionRequest): Promise<ReceiptExtractionResponse> {
     return lastValueFrom(
-      this.http.post<ReceiptExtractionResponse>('/api/receipts/extractions', request, { headers: this.workspaceHeaders() })
+      this.http.post<ReceiptExtractionResponse>('/api/receipts/extractions', request, { headers: this.workspaceRequestContext.headers() })
     );
   }
 
   getExtraction(extractionId: string): Promise<ReceiptExtractionResponse> {
     return lastValueFrom(
-      this.http.get<ReceiptExtractionResponse>(`/api/receipts/extractions/${extractionId}`, { headers: this.workspaceHeaders() })
+      this.http.get<ReceiptExtractionResponse>(`/api/receipts/extractions/${extractionId}`, { headers: this.workspaceRequestContext.headers() })
     );
   }
 
@@ -60,17 +60,8 @@ export class ReceiptService {
       this.http.post<ConfirmReceiptTransactionResponse>(
         `/api/receipts/extractions/${extractionId}/confirm-transaction`,
         request,
-        { headers: this.workspaceHeaders() }
+        { headers: this.workspaceRequestContext.headers() }
       )
     );
   }
-
-  private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.apiWorkspaceId();
-    if (!workspaceId) {
-      throw new Error('Select or create a workspace first');
-    }
-    return new HttpHeaders({ 'X-Workspace-Id': workspaceId });
-  }
 }
-

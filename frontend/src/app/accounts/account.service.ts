@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
 import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
@@ -11,12 +11,14 @@ import {
   TransferResponse,
   UpdateAccountRequest
 } from './account.models';
+import { WorkspaceRequestContext } from '../shared/workspace-request-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class AccountService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
   private readonly workspaceService = inject(WorkspaceService);
+  private readonly workspaceRequestContext = inject(WorkspaceRequestContext);
 
   readonly accountsQuery = injectQuery(() => ({
     queryKey: ['accounts', this.workspaceService.apiWorkspaceId() ?? 'none'],
@@ -24,7 +26,7 @@ export class AccountService {
       if (!this.workspaceService.apiWorkspaceId()) {
         return Promise.resolve([]);
       }
-      return lastValueFrom(this.http.get<Account[]>('/api/accounts', { headers: this.workspaceHeaders() }));
+      return lastValueFrom(this.http.get<Account[]>('/api/accounts', { headers: this.workspaceRequestContext.headers() }));
     },
     retry: false,
     refetchOnWindowFocus: false
@@ -39,29 +41,29 @@ export class AccountService {
 
   readonly createAccountMutation = injectMutation(() => ({
     mutationFn: (request: CreateAccountRequest) =>
-      lastValueFrom(this.http.post<Account>('/api/accounts', request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.post<Account>('/api/accounts', request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateAccountQueries()
   }));
 
   readonly updateAccountMutation = injectMutation(() => ({
     mutationFn: ({ accountId, request }: { accountId: string; request: UpdateAccountRequest }) =>
-      lastValueFrom(this.http.patch<Account>(`/api/accounts/${accountId}`, request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.patch<Account>(`/api/accounts/${accountId}`, request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateAccountQueries()
   }));
 
   readonly transferMutation = injectMutation(() => ({
     mutationFn: (request: TransferRequest) =>
-      lastValueFrom(this.http.post<TransferResponse>('/api/accounts/transfer', request, { headers: this.workspaceHeaders() })),
+      lastValueFrom(this.http.post<TransferResponse>('/api/accounts/transfer', request, { headers: this.workspaceRequestContext.headers() })),
     onSuccess: () => this.invalidateAccountQueries()
   }));
 
   getAccount(accountId: string): Promise<Account> {
-    return lastValueFrom(this.http.get<Account>(`/api/accounts/${accountId}`, { headers: this.workspaceHeaders() }));
+    return lastValueFrom(this.http.get<Account>(`/api/accounts/${accountId}`, { headers: this.workspaceRequestContext.headers() }));
   }
 
   getBalanceHistory(accountId: string): Promise<AccountEntry[]> {
     return lastValueFrom(
-      this.http.get<AccountEntry[]>(`/api/accounts/${accountId}/balance-history`, { headers: this.workspaceHeaders() })
+      this.http.get<AccountEntry[]>(`/api/accounts/${accountId}/balance-history`, { headers: this.workspaceRequestContext.headers() })
     );
   }
 
@@ -71,11 +73,4 @@ export class AccountService {
     this.queryClient.invalidateQueries({ queryKey: ['account-balance-history'] });
   }
 
-  private workspaceHeaders(): HttpHeaders {
-    const workspaceId = this.workspaceService.apiWorkspaceId();
-    if (!workspaceId) {
-      throw new Error('Select or create a workspace first');
-    }
-    return new HttpHeaders({ 'X-Workspace-Id': workspaceId });
-  }
 }
