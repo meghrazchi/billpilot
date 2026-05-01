@@ -1,6 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+import introJs from 'intro.js';
+import 'intro.js/minified/introjs.min.css';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -38,11 +42,11 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
             <p class="page-subtitle">Manage your business units and team collaboration environments.</p>
           </div>
           <div class="header-actions">
-            <button class="join-namespace-button" mat-stroked-button type="button" (click)="openJoinNamespaceDialog()">
+            <button id="join-namespace-button" class="namespace-action-button join-namespace-button" mat-stroked-button type="button" (click)="openJoinNamespaceDialog()">
               <mat-icon>group_add</mat-icon>
               <span>Join Namespace</span>
             </button>
-            <button class="create-workspace-button" mat-flat-button type="button" (click)="openCreateWorkspace()">
+            <button id="create-namespace-button" class="namespace-action-button create-workspace-button" mat-flat-button type="button" (click)="openCreateWorkspace()">
               <mat-icon>add</mat-icon>
               <span>Create Namespace</span>
             </button>
@@ -53,7 +57,7 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
           <div class="warning-alert onboarding-alert">
             <div>
               <strong>First-time setup:</strong>
-              <span>Click <b>Create Namespace</b> or <b>Join Namespace</b> and enter invitation link/ID in the popup.</span>
+              <span>Use the two header action buttons: Join Namespace or Create Namespace.</span>
             </div>
           </div>
         }
@@ -93,7 +97,7 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
               }
             </div>
 
-            <mat-card class="invite-card" appearance="outlined">
+            <mat-card id="invite-namespace-card" class="invite-card" appearance="outlined">
               <mat-card-header>
                 <mat-card-title>
                   <mat-icon>person_add</mat-icon>
@@ -202,14 +206,17 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       font-size: 16px;
     }
 
-    .create-workspace-button {
+    .namespace-action-button {
       min-height: 44px;
-      padding: 0 22px;
+      padding: 0 20px;
       border-radius: 8px;
+      font-weight: 800;
+    }
+
+    .create-workspace-button {
       --mdc-filled-button-container-color: #0057c8;
       --mdc-filled-button-label-text-color: #ffffff;
       box-shadow: 0 10px 22px rgba(0, 87, 200, 0.22);
-      font-weight: 800;
     }
 
     .header-actions {
@@ -219,15 +226,12 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
     }
 
     .join-namespace-button {
-      min-height: 44px;
-      border-radius: 8px;
-      padding: 0 18px;
-      font-weight: 800;
       color: #0057c8;
       border-color: #9ec0e6;
+      background: #eef4ff;
     }
 
-    .create-workspace-button mat-icon {
+    .namespace-action-button mat-icon {
       width: 20px;
       height: 20px;
       margin-right: 8px;
@@ -642,15 +646,18 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
 })
 export class WorkspacePageComponent {
   readonly workspaceService = inject(WorkspaceService);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  private readonly user = toSignal(this.auth.user$, { initialValue: null });
   readonly onboardingMode = this.route.snapshot.queryParamMap.get('mode') === 'onboarding';
   private readonly nextUrl = this.route.snapshot.queryParamMap.get('next');
   readonly roles = workspaceRoles;
   readonly inviteEmail = signal('');
   readonly inviteRole = signal<WorkspaceRole>('MEMBER');
   readonly hasNoWorkspace = computed(() => this.workspaceService.workspaces().length === 0);
+  private readonly introTriggered = signal(false);
   readonly canManage = computed(() => {
     const role = this.workspaceService.activeWorkspace()?.role;
     return role === 'OWNER' || role === 'ADMIN';
@@ -661,6 +668,21 @@ export class WorkspacePageComponent {
     if (invitationId) {
       this.router.navigate(['/invitations', invitationId], { replaceUrl: true });
     }
+
+    effect(() => {
+      const subject = this.user()?.sub;
+      if (!subject || !this.hasNoWorkspace() || this.introTriggered()) {
+        return;
+      }
+
+      const seenKey = `billpilot.namespaceIntroSeen.${subject}`;
+      if (localStorage.getItem(seenKey) === '1') {
+        return;
+      }
+
+      this.introTriggered.set(true);
+      queueMicrotask(() => this.startNamespaceIntro(seenKey));
+    });
   }
 
   openCreateWorkspace(): void {
@@ -749,5 +771,56 @@ export class WorkspacePageComponent {
     const normalized = value.replace(/\/+$/, '');
     const lastSegment = normalized.substring(normalized.lastIndexOf('/') + 1);
     return lastSegment || null;
+  }
+
+  private startNamespaceIntro(seenKey: string): void {
+    const joinButton = document.getElementById('join-namespace-button');
+    const createButton = document.getElementById('create-namespace-button');
+    const inviteCard = document.getElementById('invite-namespace-card');
+    if (!joinButton || !createButton) {
+      this.introTriggered.set(false);
+      return;
+    }
+
+    const steps: Array<{ element: HTMLElement; title: string; intro: string }> = [
+      {
+        element: joinButton,
+        title: 'Join Namespace',
+        intro: 'Use this header button to join with an invitation link or ID.'
+      },
+      {
+        element: createButton,
+        title: 'Create Namespace',
+        intro: 'Use this header button to create your first namespace.'
+      }
+    ];
+
+    if (inviteCard) {
+      steps.push({
+        element: inviteCard,
+        title: 'Invite Team Members to Namespace',
+        intro: 'After creating or joining, use this section to invite team members to your namespace.'
+      });
+    }
+
+    const intro = introJs();
+    intro.setOptions({
+      showProgress: true,
+      showBullets: false,
+      showStepNumbers: false,
+      keyboardNavigation: false,
+      exitOnOverlayClick: false,
+      exitOnEsc: false,
+      skipLabel: 'Skip',
+      nextLabel: 'Next',
+      prevLabel: 'Back',
+      doneLabel: 'Done',
+      steps
+    });
+
+    const markSeen = () => localStorage.setItem(seenKey, '1');
+    intro.oncomplete(markSeen);
+    intro.onexit(markSeen);
+    intro.start();
   }
 }

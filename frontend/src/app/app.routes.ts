@@ -17,13 +17,14 @@ import { ReportsPageComponent } from './reports/reports-page.component';
 import { InvitationAcceptComponent } from './workspaces/invitation-accept.component';
 import { WorkspacePageComponent } from './workspaces/workspace-page.component';
 import { ReceiptTransactionReviewComponent } from './receipts/receipt-transaction-review.component';
+import { workspaceOnboardingGuard } from './workspaces/workspace-onboarding.guard';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent },
   {
     path: 'dashboard',
     component: DashboardComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'profile',
@@ -38,47 +39,47 @@ export const routes: Routes = [
   {
     path: 'accounts',
     component: AccountListComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'accounts/:accountId',
     component: AccountDetailComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'categories',
     component: CategorySettingsComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'transactions',
     component: TransactionListComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'transactions/:transactionId/edit',
     component: TransactionEditPageComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'transactions/intake',
     component: ReceiptTransactionReviewComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'budgets',
     component: BudgetPageComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'recurring',
     component: RecurringRulesPageComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'reports',
     component: ReportsPageComponent,
-    canActivate: [authGuardFn]
+    canActivate: [authGuardFn, workspaceOnboardingGuard]
   },
   {
     path: 'invitations/:invitationId',

@@ -22,6 +22,7 @@ export class WorkspaceService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
   private readonly activeWorkspaceId = signal<string | null>(localStorage.getItem(activeWorkspaceStorageKey));
+  private guardWorkspacesRequest: Promise<WorkspaceSummary[]> | null = null;
 
   readonly workspacesQuery = injectQuery(() => ({
     queryKey: ['workspaces'],
@@ -121,8 +122,28 @@ export class WorkspaceService {
     });
   }
 
-  setActiveWorkspace(workspaceId: string): void {
+  setActiveWorkspace(workspaceId: string | null): void {
     this.activeWorkspaceId.set(workspaceId);
+  }
+
+  async loadWorkspacesForGuard(): Promise<WorkspaceSummary[]> {
+    const cached = this.workspacesQuery.data();
+    if (cached) {
+      return cached;
+    }
+
+    if (!this.guardWorkspacesRequest) {
+      this.guardWorkspacesRequest = lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces'))
+        .then((workspaces) => {
+          this.queryClient.setQueryData(['workspaces'], workspaces);
+          return workspaces;
+        })
+        .finally(() => {
+          this.guardWorkspacesRequest = null;
+        });
+    }
+
+    return this.guardWorkspacesRequest;
   }
 
   getInvitation(invitationId: string): Promise<InvitationPreview> {
