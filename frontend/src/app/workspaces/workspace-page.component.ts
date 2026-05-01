@@ -11,6 +11,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { WorkspaceRole } from './workspace.models';
 import { WorkspaceCreateDialogComponent } from './workspace-create-dialog.component';
+import { WorkspaceJoinDialogComponent } from './workspace-join-dialog.component';
 import { WorkspaceService } from './workspace.service';
 
 const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
@@ -36,11 +37,26 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
             <h1 class="page-title">Workspaces</h1>
             <p class="page-subtitle">Manage your business units and team collaboration environments.</p>
           </div>
-          <button class="create-workspace-button" mat-flat-button type="button" (click)="openCreateWorkspace()">
-            <mat-icon>add</mat-icon>
-            <span>Create New Workspace</span>
-          </button>
+          <div class="header-actions">
+            <button class="join-namespace-button" mat-stroked-button type="button" (click)="openJoinNamespaceDialog()">
+              <mat-icon>group_add</mat-icon>
+              <span>Join Namespace</span>
+            </button>
+            <button class="create-workspace-button" mat-flat-button type="button" (click)="openCreateWorkspace()">
+              <mat-icon>add</mat-icon>
+              <span>Create Namespace</span>
+            </button>
+          </div>
         </header>
+
+        @if (onboardingMode || hasNoWorkspace()) {
+          <div class="warning-alert onboarding-alert">
+            <div>
+              <strong>First-time setup:</strong>
+              <span>Click <b>Create Namespace</b> or <b>Join Namespace</b> and enter invitation link/ID in the popup.</span>
+            </div>
+          </div>
+        }
 
         <div class="workspace-grid">
           <main>
@@ -196,12 +212,31 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
       font-weight: 800;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .join-namespace-button {
+      min-height: 44px;
+      border-radius: 8px;
+      padding: 0 18px;
+      font-weight: 800;
+      color: #0057c8;
+      border-color: #9ec0e6;
+    }
+
     .create-workspace-button mat-icon {
       width: 20px;
       height: 20px;
       margin-right: 8px;
       font-size: 20px;
       line-height: 20px;
+    }
+
+    .onboarding-alert {
+      margin-bottom: 16px;
     }
 
     .workspace-grid {
@@ -593,6 +628,12 @@ const workspaceRoles: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
         grid-template-columns: 1fr;
       }
 
+      .header-actions {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+      }
+
       .create-workspace-button {
         align-self: flex-start;
       }
@@ -604,9 +645,12 @@ export class WorkspacePageComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  readonly onboardingMode = this.route.snapshot.queryParamMap.get('mode') === 'onboarding';
+  private readonly nextUrl = this.route.snapshot.queryParamMap.get('next');
   readonly roles = workspaceRoles;
   readonly inviteEmail = signal('');
   readonly inviteRole = signal<WorkspaceRole>('MEMBER');
+  readonly hasNoWorkspace = computed(() => this.workspaceService.workspaces().length === 0);
   readonly canManage = computed(() => {
     const role = this.workspaceService.activeWorkspace()?.role;
     return role === 'OWNER' || role === 'ADMIN';
@@ -639,6 +683,25 @@ export class WorkspacePageComponent {
       role: this.inviteRole()
     });
     this.inviteEmail.set('');
+  }
+
+  openJoinNamespaceDialog(): void {
+    this.dialog.open(WorkspaceJoinDialogComponent).afterClosed().subscribe((value?: string) => {
+      const invitationInput = value?.trim();
+      if (!invitationInput) {
+        return;
+      }
+
+      const invitationId = this.extractInvitationId(invitationInput);
+      if (!invitationId) {
+        return;
+      }
+
+      const queryParams = this.nextUrl && this.nextUrl.startsWith('/')
+        ? { next: this.nextUrl }
+        : undefined;
+      this.router.navigate(['/invitations', invitationId], { queryParams });
+    });
   }
 
   updateMemberRole(memberId: string, role: WorkspaceRole): void {
@@ -677,5 +740,14 @@ export class WorkspacePageComponent {
       .join('')
       .slice(0, 2)
       .toUpperCase();
+  }
+
+  private extractInvitationId(value: string): string | null {
+    if (!value.includes('/')) {
+      return value;
+    }
+    const normalized = value.replace(/\/+$/, '');
+    const lastSegment = normalized.substring(normalized.lastIndexOf('/') + 1);
+    return lastSegment || null;
   }
 }
