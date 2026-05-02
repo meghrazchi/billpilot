@@ -238,7 +238,9 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
                     </div>
                   </div>
                 } @empty {
-                  <p>No transactions match the current filters.</p>
+                  <div class="empty-transactions-state">
+                    <p>No transactions match the current filters.</p>
+                  </div>
                 }
               </div>
 
@@ -540,6 +542,26 @@ type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'L
         font-size: 18px;
         width: 18px;
         height: 18px;
+      }
+
+      .empty-transactions-state {
+        min-height: 220px;
+        margin: 12px 0;
+        padding: 24px 20px;
+        border: 1px dashed rgba(148, 163, 184, 0.4);
+        border-radius: 12px;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+
+      .empty-transactions-state p {
+        margin: 0;
+        color: #64748b;
+        font-size: 14px;
+        font-weight: 700;
       }
 
       .table-footer {

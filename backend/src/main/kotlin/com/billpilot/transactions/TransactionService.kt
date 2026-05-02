@@ -11,6 +11,11 @@ import com.billpilot.categories.CategoryType
 import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
+import jakarta.persistence.criteria.JoinType
+import jakarta.persistence.criteria.Predicate
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
@@ -21,7 +26,6 @@ import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
-import kotlin.math.ceil
 
 @Service
 class TransactionService(
@@ -35,31 +39,92 @@ class TransactionService(
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID, query: TransactionQuery): TransactionPageResponse {
         requireMembership(jwt, workspaceId)
-        val filtered = transactionRepository.findByWorkspaceIdOrderByDateDescCreatedAtDesc(workspaceId)
-            .asSequence()
-            .filter { query.accountId == null || it.account.id == query.accountId || it.destinationAccount?.id == query.accountId }
-            .filter { query.categoryId == null || it.category?.id == query.categoryId }
-            .filter { query.type == null || it.type == query.type }
-            .filter { query.tag == null || it.tags.any { tag -> tag.equals(query.tag, ignoreCase = true) } }
-            .filter { query.dateFrom == null || !it.date.isBefore(query.dateFrom) }
-            .filter { query.dateTo == null || !it.date.isAfter(query.dateTo) }
-            .filter { query.amountMin == null || it.amount >= query.amountMin.money() }
-            .filter { query.amountMax == null || it.amount <= query.amountMax.money() }
-            .filter { query.search.isNullOrBlank() || it.matchesSearch(query.search) }
-            .let { sequence -> if (query.sort == "amount") sequence.sortedByDescending { it.amount } else sequence }
-            .toList()
         val page = query.page.coerceAtLeast(0)
         val size = query.size.coerceIn(1, 100)
-        val from = (page * size).coerceAtMost(filtered.size)
-        val to = (from + size).coerceAtMost(filtered.size)
+        val sort = if (query.sort == "amount") {
+            Sort.by(Sort.Order.desc("amount"), Sort.Order.desc("date"), Sort.Order.desc("createdAt"))
+        } else {
+            Sort.by(Sort.Order.desc("date"), Sort.Order.desc("createdAt"))
+        }
+        val paged = transactionRepository.findAll(
+            transactionListSpec(workspaceId, query),
+            PageRequest.of(page, size, sort)
+        )
 
         return TransactionPageResponse(
-            items = filtered.subList(from, to).map { it.toResponse() },
+            items = paged.content.map { it.toResponse() },
             page = page,
             size = size,
-            totalItems = filtered.size,
-            totalPages = ceil(filtered.size / size.toDouble()).toInt()
+            totalItems = paged.totalElements.toInt(),
+            totalPages = paged.totalPages
         )
+    }
+
+    private fun transactionListSpec(workspaceId: UUID, query: TransactionQuery): Specification<Transaction> {
+        val tag = query.tag?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        val searchLike = query.search?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let { "%$it%" }
+        val amountMin = query.amountMin?.money()
+        val amountMax = query.amountMax?.money()
+
+        return Specification { root, criteriaQuery, criteriaBuilder ->
+            criteriaQuery?.distinct(true)
+            val predicates = mutableListOf<Predicate>()
+            predicates += criteriaBuilder.equal(root.get<UUID>("workspace").get<UUID>("id"), workspaceId)
+
+            query.accountId?.let { accountId ->
+                val accountPredicate = criteriaBuilder.equal(root.get<Any>("account").get<UUID>("id"), accountId)
+                val destinationPredicate =
+                    criteriaBuilder.equal(root.get<Any>("destinationAccount").get<UUID>("id"), accountId)
+                predicates += criteriaBuilder.or(accountPredicate, destinationPredicate)
+            }
+
+            query.categoryId?.let { categoryId ->
+                predicates += criteriaBuilder.equal(root.get<Any>("category").get<UUID>("id"), categoryId)
+            }
+
+            query.type?.let { type ->
+                predicates += criteriaBuilder.equal(root.get<TransactionType>("type"), type)
+            }
+
+            tag?.let { normalizedTag ->
+                val tagsJoin = root.joinSet<Transaction, String>("tags", JoinType.LEFT)
+                predicates += criteriaBuilder.equal(criteriaBuilder.lower(tagsJoin), normalizedTag)
+            }
+
+            query.dateFrom?.let { dateFrom ->
+                predicates += criteriaBuilder.greaterThanOrEqualTo(root.get("date"), dateFrom)
+            }
+
+            query.dateTo?.let { dateTo ->
+                predicates += criteriaBuilder.lessThanOrEqualTo(root.get("date"), dateTo)
+            }
+
+            amountMin?.let { min ->
+                predicates += criteriaBuilder.greaterThanOrEqualTo(root.get("amount"), min)
+            }
+
+            amountMax?.let { max ->
+                predicates += criteriaBuilder.lessThanOrEqualTo(root.get("amount"), max)
+            }
+
+            searchLike?.let { search ->
+                val accountJoin = root.join<Any, Any>("account", JoinType.LEFT)
+                val destinationJoin = root.join<Any, Any>("destinationAccount", JoinType.LEFT)
+                val categoryJoin = root.join<Any, Any>("category", JoinType.LEFT)
+                val tagsJoin = root.joinSet<Transaction, String>("tags", JoinType.LEFT)
+
+                predicates += criteriaBuilder.or(
+                    criteriaBuilder.like(criteriaBuilder.lower(criteriaBuilder.coalesce(root.get("description"), "")), search),
+                    criteriaBuilder.like(criteriaBuilder.lower(criteriaBuilder.coalesce(root.get("notes"), "")), search),
+                    criteriaBuilder.like(criteriaBuilder.lower(accountJoin.get("name")), search),
+                    criteriaBuilder.like(criteriaBuilder.lower(criteriaBuilder.coalesce(destinationJoin.get("name"), "")), search),
+                    criteriaBuilder.like(criteriaBuilder.lower(criteriaBuilder.coalesce(categoryJoin.get("name"), "")), search),
+                    criteriaBuilder.like(criteriaBuilder.lower(tagsJoin), search)
+                )
+            }
+
+            criteriaBuilder.and(*predicates.toTypedArray())
+        }
     }
 
     @Transactional(readOnly = true)
@@ -323,16 +388,6 @@ class TransactionService(
             WorkspaceRole.MEMBER -> 2
             WorkspaceRole.VIEWER -> 1
         }
-
-    private fun Transaction.matchesSearch(search: String): Boolean {
-        val value = search.trim()
-        return description?.contains(value, ignoreCase = true) == true ||
-            notes?.contains(value, ignoreCase = true) == true ||
-            account.name.contains(value, ignoreCase = true) ||
-            destinationAccount?.name?.contains(value, ignoreCase = true) == true ||
-            category?.name?.contains(value, ignoreCase = true) == true ||
-            tags.any { it.contains(value, ignoreCase = true) }
-    }
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
     private fun BigDecimal.positive(): BigDecimal =

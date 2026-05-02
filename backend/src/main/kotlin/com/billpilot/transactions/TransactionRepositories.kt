@@ -1,12 +1,12 @@
 package com.billpilot.transactions
 
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor
 import org.springframework.data.jpa.repository.Query
 import java.time.LocalDate
 import java.util.UUID
 
-interface TransactionRepository : JpaRepository<Transaction, UUID> {
-    fun findByWorkspaceIdOrderByDateDescCreatedAtDesc(workspaceId: UUID): List<Transaction>
+interface TransactionRepository : JpaRepository<Transaction, UUID>, JpaSpecificationExecutor<Transaction> {
     @Query(
         """
         select distinct t
