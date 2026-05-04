@@ -22,9 +22,21 @@ class ReportController(private val reportService: ReportService) {
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
         @RequestParam(required = false) from: LocalDate?,
         @RequestParam(required = false) to: LocalDate?,
-        @RequestParam(required = false) accountId: UUID?
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
     ): List<MonthlyIncomeExpenseResponse> =
-        reportService.incomeExpense(jwt, workspaceId, from ?: ReportService.defaultFrom, to ?: ReportService.defaultTo, accountId)
+        reportService.incomeExpense(
+            jwt,
+            workspaceId,
+            from ?: ReportService.defaultFrom,
+            to ?: ReportService.defaultTo,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
 
     @GetMapping("/spending-by-category")
     fun spendingByCategory(
@@ -32,9 +44,21 @@ class ReportController(private val reportService: ReportService) {
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
         @RequestParam(required = false) from: LocalDate?,
         @RequestParam(required = false) to: LocalDate?,
-        @RequestParam(required = false) accountId: UUID?
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
     ): List<SpendingByCategoryResponse> =
-        reportService.spendingByCategory(jwt, workspaceId, from ?: ReportService.defaultFrom, to ?: ReportService.defaultTo, accountId)
+        reportService.spendingByCategory(
+            jwt,
+            workspaceId,
+            from ?: ReportService.defaultFrom,
+            to ?: ReportService.defaultTo,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
 
     @GetMapping("/cash-flow")
     fun cashFlow(
@@ -42,21 +66,85 @@ class ReportController(private val reportService: ReportService) {
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
         @RequestParam(required = false) from: LocalDate?,
         @RequestParam(required = false) to: LocalDate?,
-        @RequestParam(required = false) accountId: UUID?
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
     ): List<CashFlowResponse> =
-        reportService.cashFlow(jwt, workspaceId, from ?: ReportService.defaultFrom, to ?: ReportService.defaultTo, accountId)
+        reportService.cashFlow(
+            jwt,
+            workspaceId,
+            from ?: ReportService.defaultFrom,
+            to ?: ReportService.defaultTo,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
 
     @GetMapping("/top-customers")
     fun topCustomers(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestHeader("X-Workspace-Id") workspaceId: UUID
-    ): List<TopCustomerResponse> = reportService.topCustomers(jwt, workspaceId)
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @RequestParam(required = false) from: LocalDate?,
+        @RequestParam(required = false) to: LocalDate?,
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
+    ): List<TopCustomerResponse> = reportService.topCustomers(
+        jwt,
+        workspaceId,
+        from ?: ReportService.defaultFrom,
+        to ?: ReportService.defaultTo,
+        accountId,
+        categoryId,
+        currency,
+        member
+    )
 
     @GetMapping("/unpaid-invoices")
     fun unpaidInvoices(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestHeader("X-Workspace-Id") workspaceId: UUID
-    ): List<UnpaidInvoiceResponse> = reportService.unpaidInvoices(jwt, workspaceId)
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @RequestParam(required = false) from: LocalDate?,
+        @RequestParam(required = false) to: LocalDate?,
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
+    ): List<UnpaidInvoiceResponse> = reportService.unpaidInvoices(
+        jwt,
+        workspaceId,
+        from ?: ReportService.defaultFrom,
+        to ?: ReportService.defaultTo,
+        accountId,
+        categoryId,
+        currency,
+        member
+    )
+
+    @GetMapping("/insights")
+    fun insights(
+        @AuthenticationPrincipal jwt: Jwt,
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @RequestParam(required = false) from: LocalDate?,
+        @RequestParam(required = false) to: LocalDate?,
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
+    ): ReportInsightsResponse =
+        reportService.insights(
+            jwt,
+            workspaceId,
+            from ?: ReportService.defaultFrom,
+            to ?: ReportService.defaultTo,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
 
     @GetMapping("/export.csv")
     fun exportCsv(
@@ -65,9 +153,22 @@ class ReportController(private val reportService: ReportService) {
         @RequestParam report: String,
         @RequestParam(required = false) from: LocalDate?,
         @RequestParam(required = false) to: LocalDate?,
-        @RequestParam(required = false) accountId: UUID?
+        @RequestParam(required = false) accountId: UUID?,
+        @RequestParam(required = false) categoryId: UUID?,
+        @RequestParam(required = false) currency: String?,
+        @RequestParam(required = false) member: String?
     ): ResponseEntity<String> {
-        val csv = reportService.exportCsv(jwt, workspaceId, report, from ?: ReportService.defaultFrom, to ?: ReportService.defaultTo, accountId)
+        val csv = reportService.exportCsv(
+            jwt,
+            workspaceId,
+            report,
+            from ?: ReportService.defaultFrom,
+            to ?: ReportService.defaultTo,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
         val filename = "${report}-${LocalDate.now().format(ReportService.fileDateFormatter)}.csv"
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("text/csv"))

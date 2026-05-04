@@ -4,6 +4,7 @@ import { lastValueFrom } from 'rxjs';
 import {
   CashFlowPoint,
   MonthlyIncomeExpense,
+  ReportInsights,
   ReportFilters,
   SpendingByCategory,
   TopCustomer,
@@ -28,12 +29,16 @@ export class ReportService {
     return lastValueFrom(this.http.get<CashFlowPoint[]>('/api/reports/cash-flow', this.options(filters)));
   }
 
-  topCustomers(): Promise<TopCustomer[]> {
-    return lastValueFrom(this.http.get<TopCustomer[]>('/api/reports/top-customers', { headers: this.workspaceRequestContext.headers() }));
+  topCustomers(filters: ReportFilters): Promise<TopCustomer[]> {
+    return lastValueFrom(this.http.get<TopCustomer[]>('/api/reports/top-customers', this.options(filters)));
   }
 
-  unpaidInvoices(): Promise<UnpaidInvoice[]> {
-    return lastValueFrom(this.http.get<UnpaidInvoice[]>('/api/reports/unpaid-invoices', { headers: this.workspaceRequestContext.headers() }));
+  unpaidInvoices(filters: ReportFilters): Promise<UnpaidInvoice[]> {
+    return lastValueFrom(this.http.get<UnpaidInvoice[]>('/api/reports/unpaid-invoices', this.options(filters)));
+  }
+
+  insights(filters: ReportFilters): Promise<ReportInsights> {
+    return lastValueFrom(this.http.get<ReportInsights>('/api/reports/insights', this.options(filters)));
   }
 
   async downloadCsv(report: string, filters: ReportFilters): Promise<void> {
@@ -62,6 +67,15 @@ export class ReportService {
     let params = new HttpParams().set('from', filters.from).set('to', filters.to);
     if (filters.accountId) {
       params = params.set('accountId', filters.accountId);
+    }
+    if (filters.categoryId) {
+      params = params.set('categoryId', filters.categoryId);
+    }
+    if (filters.currency) {
+      params = params.set('currency', filters.currency);
+    }
+    if (filters.member) {
+      params = params.set('member', filters.member);
     }
     return params;
   }
