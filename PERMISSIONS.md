@@ -1,45 +1,41 @@
 # BillPilot Auth0 Roles and Permissions
 
-BillPilot uses Auth0 for identity management and Spring Security for API authorization.
+BillPilot uses Auth0 for authentication and token issuance, and Spring Security for API authentication.
 
-## Auth0 API
+## 1) Auth0 API configuration
 
-Create one Auth0 API for the backend.
+Create one Auth0 API:
 
 - Name: `BillPilot API`
 - Identifier: `https://billpilot-api`
 - Signing Algorithm: `RS256`
 
-Enable these API settings:
+Enable:
+- RBAC
+- Add Permissions in the Access Token
 
-- RBAC: enabled
-- Add Permissions in the Access Token: enabled
-
-The API identifier must match:
-
-- Frontend: `frontend/src/app/auth/auth0.config.ts` -> `audience`
+Audience must match in both places:
+- Frontend: `frontend/src/app/auth/auth0.config.ts` (`audience`)
 - Backend: `AUTH0_AUDIENCE`
 
-## Roles
+## 2) Roles
 
-Create these Auth0 roles exactly as written:
+Use these exact role names:
 
 - `Owner`
 - `Admin`
 - `Member`
 - `Viewer`
 
-Role hierarchy:
+Hierarchy:
 
 ```text
 Owner > Admin > Member > Viewer
 ```
 
-## Permissions
+## 3) Permissions
 
-Create these permissions on the Auth0 API.
-
-All permissions:
+Recommended Auth0 permission set:
 
 ```text
 read:dashboard
@@ -67,59 +63,9 @@ manage:workspace
 manage:billing
 ```
 
-### Account
-
-- `read:accounts`
-- `create:accounts`
-- `update:accounts`
-- `delete:accounts`
-
-### Dashboard
-
-- `read:dashboard`
-
-### Invoices
-
-- `read:invoices`
-- `create:invoices`
-- `update:invoices`
-- `delete:invoices`
-
-### Profile
-
-- `read:profile`
-- `update:profile`
-- `change:password`
-
-### Reports
-
-- `read:reports`
-
-### Transactions
-
-- `read:transactions`
-- `create:transactions`
-- `update:transactions`
-- `delete:transactions`
-
-### Users
-
-- `read:users`
-- `invite:users`
-- `update:users`
-- `delete:users`
-
-### Workspace and Billing
-
-- `manage:workspace`
-- `manage:billing`
-
-## Role Permission Mapping
+## 4) Suggested role mapping
 
 ### Viewer
-
-Use for read-only users.
-
 - `read:dashboard`
 - `read:profile`
 - `read:accounts`
@@ -128,9 +74,6 @@ Use for read-only users.
 - `read:reports`
 
 ### Member
-
-Use for normal application users.
-
 - All `Viewer` permissions
 - `update:profile`
 - `change:password`
@@ -142,9 +85,6 @@ Use for normal application users.
 - `update:invoices`
 
 ### Admin
-
-Use for workspace administrators.
-
 - All `Member` permissions
 - `read:users`
 - `invite:users`
@@ -156,15 +96,12 @@ Use for workspace administrators.
 - `manage:workspace`
 
 ### Owner
-
-Use for the account/workspace owner.
-
 - All `Admin` permissions
 - `manage:billing`
 
-## Auth0 Action for Roles Claim
+## 5) Roles claim action (required)
 
-Auth0 does not include roles in tokens by default. Add this Action to the Login flow:
+BillPilot expects roles in a custom claim (`https://billpilot.com/roles`). Add this post-login Action:
 
 ```js
 exports.onExecutePostLogin = async (event, api) => {
@@ -176,48 +113,37 @@ exports.onExecutePostLogin = async (event, api) => {
 };
 ```
 
-Do not call `api.access.deny(...)` in this Action unless you intentionally want Auth0 to block login.
+## 6) Local Auth0 app URLs
 
-## Application URLs
+Set these in the Auth0 SPA application:
 
-For local development, add the frontend URL to the Auth0 Single Page Application settings.
+- Allowed Callback URLs:
+  `http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202`
+- Allowed Logout URLs:
+  `http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202`
+- Allowed Web Origins:
+  `http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202`
 
-Allowed Callback URLs:
+## 7) Backend enforcement model
 
-```text
-http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202
-```
+Current behavior:
 
-Allowed Logout URLs:
+1. Route-level authentication:
+   - `/health` and `/api/public/**` are public
+   - `/api/**` requires valid JWT
+2. Role-specific sample endpoints:
+   - `/api/viewer`, `/api/member`, `/api/admin`, `/api/owner` use `@PreAuthorize`
+3. Business endpoints:
+   - authorization is mostly enforced in service layer through workspace membership and minimum workspace role checks
+   - workspace-scoped endpoints require `X-Workspace-Id`
 
-```text
-http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202
-```
-
-Allowed Web Origins:
-
-```text
-http://localhost:4200, http://127.0.0.1:4201, http://127.0.0.1:4202
-```
-
-## Backend Enforcement
-
-Current backend endpoints enforce roles with Spring Security:
-
-- `/api/protected`: any authenticated user
-- `/api/profile`: any authenticated user
-- `/api/viewer`: `Owner`, `Admin`, `Member`, or `Viewer`
-- `/api/member`: `Owner`, `Admin`, or `Member`
-- `/api/admin`: `Owner` or `Admin`
-- `/api/owner`: `Owner`
-
-The backend maps Auth0 role claims from:
+Role claim mapping:
 
 ```text
 https://billpilot.com/roles
 ```
 
-to Spring Security authorities:
+maps to authorities:
 
 ```text
 ROLE_OWNER
@@ -226,14 +152,12 @@ ROLE_MEMBER
 ROLE_VIEWER
 ```
 
-Auth0 API permissions are emitted in the `permissions` access-token claim when "Add Permissions in the Access Token" is enabled.
+Auth0 permission claims are available in `permissions` claim and exposed on profile/debug endpoints.
 
-## User Assignment
+## 8) User assignment
 
-After creating roles and permissions:
-
-1. Go to Auth0 -> User Management -> Users.
-2. Open the user.
-3. Open the Roles tab.
-4. Assign one of `Owner`, `Admin`, `Member`, or `Viewer`.
-5. Log out and log in again so Auth0 issues fresh tokens.
+1. Auth0 -> User Management -> Users
+2. Open user
+3. Roles tab
+4. Assign one or more of `Owner`, `Admin`, `Member`, `Viewer`
+5. Re-login to refresh tokens
