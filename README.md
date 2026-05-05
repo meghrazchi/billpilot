@@ -2,6 +2,12 @@
 
 BillPilot is a workspace-first financial operations platform for teams that need accounts, transactions, budgets, recurring activity, receipt intake, and reporting in one system.
 
+## Dashboard preview
+
+![BillPilot financial overview dashboard](docs/images/financial-overview-dashboard.png)
+
+This view shows the main operator workflow in one screen: balance and monthly KPI cards, a cash-flow trend chart, categorized spending progress, recent transactions, outstanding invoices, and upcoming bill alerts.
+
 ## Repository layout
 
 - `backend/`: Spring Boot API (Kotlin, PostgreSQL, Auth0 resource server)
