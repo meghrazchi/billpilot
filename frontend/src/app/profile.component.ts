@@ -73,10 +73,10 @@ interface ApiMessage {
             <mat-card class="security-card" appearance="outlined">
               <mat-card-content>
                 <span class="shield"></span>
-                <h2>Security Grade: A+</h2>
-                <p>Multi-factor authentication is active on this account.</p>
-                <div class="security-row"><span>Last login</span><strong>2 mins ago</strong></div>
-                <div class="security-row"><span>Login frequency</span><strong>Daily</strong></div>
+                <h2>Security posture</h2>
+                <p>Authorization is enforced server-side using your assigned roles and permissions.</p>
+                <div class="security-row"><span>Assigned roles</span><strong>{{ profile.roles.length }}</strong></div>
+                <div class="security-row"><span>Granted permissions</span><strong>{{ profile.permissions.length }}</strong></div>
               </mat-card-content>
             </mat-card>
 

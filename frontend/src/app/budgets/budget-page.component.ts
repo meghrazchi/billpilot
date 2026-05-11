@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { injectQuery } from '@tanstack/angular-query-experimental';
+import { AccountService } from '../accounts/account.service';
 import { CategoryService } from '../categories/category.service';
 import { Budget } from './budget.models';
 import { BudgetEditorDialogComponent } from './budget-editor-dialog.component';
@@ -77,19 +78,19 @@ const months = [
           <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Planned</span>
-              <strong>{{ summaryQuery.data()?.plannedAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+              <strong>{{ summaryQuery.data()?.plannedAmount ?? 0 | currency:currencyCode():currencyDisplay():'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
           <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Spent</span>
-              <strong>{{ summaryQuery.data()?.spentAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+              <strong>{{ summaryQuery.data()?.spentAmount ?? 0 | currency:currencyCode():currencyDisplay():'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
           <mat-card class="summary-card" appearance="outlined">
             <mat-card-content>
               <span>Remaining</span>
-              <strong>{{ summaryQuery.data()?.remainingAmount ?? 0 | currency:'USD':'symbol':'1.0-0' }}</strong>
+              <strong>{{ summaryQuery.data()?.remainingAmount ?? 0 | currency:currencyCode():currencyDisplay():'1.0-0' }}</strong>
             </mat-card-content>
           </mat-card>
         </div>
@@ -108,8 +109,8 @@ const months = [
                   }
                 </mat-card-title>
                 <mat-card-subtitle>
-                  {{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} of
-                  {{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }}
+                  {{ budget.spentAmount | currency:currencyCode():currencyDisplay():'1.0-0' }} of
+                  {{ budget.plannedAmount | currency:currencyCode():currencyDisplay():'1.0-0' }}
                 </mat-card-subtitle>
               </mat-card-header>
               <mat-card-content>
@@ -120,7 +121,7 @@ const months = [
                 />
                 <div class="budget-meta">
                   <span>{{ budget.percentUsed }}% used</span>
-                  <strong>{{ budget.remainingAmount | currency:'USD':'symbol':'1.0-0' }} remaining</strong>
+                  <strong>{{ budget.remainingAmount | currency:currencyCode():currencyDisplay():'1.0-0' }} remaining</strong>
                 </div>
                 <span class="threshold">Alert at {{ budget.alertThresholdPercent }}%</span>
               </mat-card-content>
@@ -158,9 +159,9 @@ const months = [
                       }
                     </span>
                   </div>
-                  <span>{{ budget.plannedAmount | currency:'USD':'symbol':'1.0-0' }} planned</span>
-                  <span>{{ budget.spentAmount | currency:'USD':'symbol':'1.0-0' }} actual</span>
-                  <strong>{{ budget.remainingAmount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                  <span>{{ budget.plannedAmount | currency:currencyCode():currencyDisplay():'1.0-0' }} planned</span>
+                  <span>{{ budget.spentAmount | currency:currencyCode():currencyDisplay():'1.0-0' }} actual</span>
+                  <strong>{{ budget.remainingAmount | currency:currencyCode():currencyDisplay():'1.0-0' }}</strong>
                 </div>
               }
             </div>
@@ -285,6 +286,7 @@ const months = [
 export class BudgetPageComponent {
   readonly budgetService = inject(BudgetService);
   readonly categoryService = inject(CategoryService);
+  readonly accountService = inject(AccountService);
   private readonly dialog = inject(MatDialog);
   readonly months = months;
   readonly today = new Date();
@@ -306,6 +308,8 @@ export class BudgetPageComponent {
   }));
 
   readonly expenseCategories = computed(() => this.categoryService.expenseCategories().filter((category) => !category.isArchived));
+  readonly currencyCode = computed(() => this.resolveCurrencyCode());
+  readonly currencyDisplay = computed<'symbol' | 'code'>(() => this.hasMixedCurrencies() ? 'code' : 'symbol');
 
   openCreate(): void {
     this.dialog.open(BudgetEditorDialogComponent, {
@@ -340,5 +344,16 @@ export class BudgetPageComponent {
 
   progressValue(budget: Budget): number {
     return Math.min(budget.percentUsed, 100);
+  }
+
+  private resolveCurrencyCode(): string {
+    const accounts = this.accountService.activeAccounts();
+    if (accounts.length === 0) return 'USD';
+    return accounts[0]?.currency ?? 'USD';
+  }
+
+  private hasMixedCurrencies(): boolean {
+    const currencies = new Set(this.accountService.activeAccounts().map((account) => account.currency));
+    return currencies.size > 1;
   }
 }

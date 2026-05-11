@@ -98,9 +98,9 @@ function apiErrorMessage(error: unknown): string {
                   <div>
                     <strong>{{ category.name }}@if (!category.hasBudget) { - Budget Free }</strong>
                     <span>
-                      {{ category.amount | currency:'USD':'symbol':'1.0-0' }}
+                      {{ category.amount | currency:dashboardCurrency():dashboardCurrencyDisplay():'1.0-0' }}
                       @if (category.hasBudget) {
-                        / {{ category.limit | currency:'USD':'symbol':'1.0-0' }}
+                        / {{ category.limit | currency:dashboardCurrency():dashboardCurrencyDisplay():'1.0-0' }}
                       }
                     </span>
                   </div>
@@ -170,7 +170,7 @@ function apiErrorMessage(error: unknown): string {
                 <div class="bill-row">
                   <span class="bill-logo">{{ bill.name.slice(0, 2).toUpperCase() }}</span>
                   <div><strong>{{ bill.name }}</strong><span>Due {{ bill.nextRunAt | date:'MMM d' }}</span></div>
-                  <strong>{{ bill.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+                  <strong>{{ bill.amount | currency:dashboardCurrency():dashboardCurrencyDisplay():'1.0-0' }}</strong>
                 </div>
               } @empty {
                 <p>No upcoming bills.</p>
@@ -181,7 +181,7 @@ function apiErrorMessage(error: unknown): string {
           <mat-card class="savings-card" appearance="outlined">
             <mat-card-content>
               <h3>Automate Savings</h3>
-              <p>You could save up to $2,400/yr by switching to our high-yield account.</p>
+              <p>Review your recurring spend and optimize account allocation to improve net monthly savings.</p>
               <a mat-flat-button routerLink="/accounts">Explore Rates</a>
             </mat-card-content>
           </mat-card>
