@@ -1,5 +1,6 @@
 package com.billpilot.workspaces
 
+import com.billpilot.categories.CategoryDefaultsService
 import com.billpilot.shared.email.EmailService
 import com.billpilot.shared.security.emailClaim
 import com.billpilot.shared.tenancy.WorkspaceAccessService
@@ -16,6 +17,7 @@ class WorkspaceService(
     private val workspaceRepository: WorkspaceRepository,
     private val membershipRepository: WorkspaceMembershipRepository,
     private val invitationRepository: WorkspaceInvitationRepository,
+    private val categoryDefaultsService: CategoryDefaultsService,
     private val emailService: EmailService,
     private val workspaceAccessService: WorkspaceAccessService,
     @Value("\${app.frontend-base-url}") private val frontendBaseUrl: String
@@ -38,6 +40,7 @@ class WorkspaceService(
                 createdBySubject = jwt.subject
             )
         )
+        categoryDefaultsService.seedDefaults(workspace)
         val membership = membershipRepository.save(
             WorkspaceMembership(
                 workspace = workspace,

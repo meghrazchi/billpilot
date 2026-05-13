@@ -5,7 +5,6 @@ import com.billpilot.budgets.BudgetRepository
 import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRepository
 import com.billpilot.transactions.TransactionType
-import com.billpilot.workspaces.Workspace
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import org.springframework.dao.DataIntegrityViolationException
@@ -23,6 +22,7 @@ import java.util.UUID
 @Service
 class CategoryService(
     private val categoryRepository: CategoryRepository,
+    private val categoryDefaultsService: CategoryDefaultsService,
     private val transactionRepository: TransactionRepository,
     private val budgetRepository: BudgetRepository,
     private val accountRepository: AccountRepository,
@@ -32,9 +32,7 @@ class CategoryService(
     @Transactional
     fun list(jwt: Jwt, workspaceId: UUID, type: CategoryType?, includeArchived: Boolean): List<CategoryResponse> {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val workspace = workspaceRepository.findById(workspaceId)
-            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
-        seedDefaults(workspace)
+        categoryDefaultsService.seedDefaults(workspaceId)
 
         val categories = categoryRepository.findByWorkspaceIdOrderByTypeAscNameAsc(workspaceId)
             .asSequence()
@@ -61,7 +59,7 @@ class CategoryService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
-        seedDefaults(workspace)
+        categoryDefaultsService.seedDefaults(workspace)
         val name = request.name.trimRequired("Category name is required")
         ensureNameAvailable(workspaceId, request.type, name)
 
@@ -115,9 +113,7 @@ class CategoryService(
     @Transactional(readOnly = true)
     fun insights(jwt: Jwt, workspaceId: UUID, month: YearMonth, months: Int): CategoryInsightsResponse {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val workspace = workspaceRepository.findById(workspaceId)
-            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
-        seedDefaults(workspace)
+        categoryDefaultsService.seedDefaults(workspaceId)
         val monthEnd = month.atEndOfMonth()
         val startMonth = month.minusMonths((months - 1).toLong())
         val from = startMonth.atDay(1)
@@ -181,25 +177,6 @@ class CategoryService(
         )
     }
 
-    private fun seedDefaults(workspace: Workspace) {
-        val workspaceId = workspace.id ?: throw IllegalStateException("Workspace ID is missing")
-        defaultCategories.forEach { template ->
-            if (!categoryRepository.existsByWorkspaceIdAndTypeAndNameIgnoreCase(workspaceId, template.type, template.name)) {
-                categoryRepository.save(
-                    Category(
-                        workspace = workspace,
-                        name = template.name,
-                        description = template.description,
-                        type = template.type,
-                        icon = template.icon,
-                        color = template.color,
-                        isDefault = true
-                    )
-                )
-            }
-        }
-    }
-
     private fun ensureNameAvailable(workspaceId: UUID, type: CategoryType, name: String) {
         if (categoryRepository.existsByWorkspaceIdAndTypeAndNameIgnoreCase(workspaceId, type, name)) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "Category already exists for this type")
@@ -243,44 +220,6 @@ class CategoryService(
             createdAt = createdAt,
             updatedAt = updatedAt
         )
-
-    private data class DefaultCategory(
-        val name: String,
-        val description: String,
-        val type: CategoryType,
-        val icon: String,
-        val color: String
-    )
-
-    private companion object {
-        val defaultCategories = listOf(
-            DefaultCategory("Salary", "Primary employment income", CategoryType.INCOME, "payments", "#047857"),
-            DefaultCategory("Freelance", "Side projects and consultations", CategoryType.INCOME, "work", "#0891b2"),
-            DefaultCategory("Investments", "Stocks, dividends, and interest", CategoryType.INCOME, "trending_up", "#ca8a04"),
-            DefaultCategory("Refunds", "Returns and reimbursements", CategoryType.INCOME, "undo", "#2563eb"),
-            DefaultCategory("Interest", "Savings and investment interest", CategoryType.INCOME, "percent", "#7c3aed"),
-            DefaultCategory("Rent & Utilities", "Housing, electricity, water, internet", CategoryType.EXPENSE, "home", "#dc2626"),
-            DefaultCategory("Mortgage", "Home loan payments", CategoryType.EXPENSE, "real_estate_agent", "#b91c1c"),
-            DefaultCategory("Groceries", "Daily food and supplies", CategoryType.EXPENSE, "shopping_cart", "#65a30d"),
-            DefaultCategory("Dining", "Restaurants and takeout", CategoryType.EXPENSE, "restaurant", "#f97316"),
-            DefaultCategory("Transport", "Fuel, maintenance, public", CategoryType.EXPENSE, "directions_car", "#2563eb"),
-            DefaultCategory("Fuel", "Gas and charging", CategoryType.EXPENSE, "local_gas_station", "#0891b2"),
-            DefaultCategory("Utilities", "Electricity, water, heating", CategoryType.EXPENSE, "bolt", "#ca8a04"),
-            DefaultCategory("Internet", "Home internet and broadband", CategoryType.EXPENSE, "wifi", "#0f766e"),
-            DefaultCategory("Phone", "Mobile and phone plans", CategoryType.EXPENSE, "smartphone", "#4f46e5"),
-            DefaultCategory("Entertainment", "Movies, hobbies, events", CategoryType.EXPENSE, "movie", "#db2777"),
-            DefaultCategory("Healthcare", "Insurance, meds, gym", CategoryType.EXPENSE, "medical_services", "#7c3aed"),
-            DefaultCategory("Insurance", "Policies and premiums", CategoryType.EXPENSE, "shield", "#0369a1"),
-            DefaultCategory("Education", "Courses and tuition", CategoryType.EXPENSE, "school", "#9333ea"),
-            DefaultCategory("Travel", "Flights and stays", CategoryType.EXPENSE, "flight", "#0284c7"),
-            DefaultCategory("Shopping", "Retail and online purchases", CategoryType.EXPENSE, "shopping_bag", "#be123c"),
-            DefaultCategory("Subscriptions", "Apps and services", CategoryType.EXPENSE, "subscriptions", "#475569"),
-            DefaultCategory("Taxes", "Government and local taxes", CategoryType.EXPENSE, "receipt_long", "#92400e"),
-            DefaultCategory("Pets", "Food and vet care", CategoryType.EXPENSE, "pets", "#a16207"),
-            DefaultCategory("Gifts", "Birthdays and celebrations", CategoryType.EXPENSE, "redeem", "#c026d3"),
-            DefaultCategory("Personal Care", "Beauty and wellness", CategoryType.EXPENSE, "spa", "#db2777")
-        )
-    }
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 }
