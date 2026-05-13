@@ -1,10 +1,5 @@
 package com.billpilot.transactions
 
-import com.billpilot.accounts.Account
-import com.billpilot.accounts.AccountRepository
-import com.billpilot.categories.Category
-import com.billpilot.categories.CategoryRepository
-import com.billpilot.categories.CategoryType
 import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
@@ -27,9 +22,8 @@ import java.util.UUID
 @Service
 class TransactionService(
     private val transactionRepository: TransactionRepository,
-    private val accountRepository: AccountRepository,
     private val transactionLedgerService: TransactionLedgerService,
-    private val categoryRepository: CategoryRepository,
+    private val transactionValidationService: TransactionValidationService,
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceAccessService: WorkspaceAccessService
 ) {
@@ -143,27 +137,18 @@ class TransactionService(
     private fun createInternal(workspaceId: UUID, createdBy: String, request: TransactionRequest): TransactionResponse {
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
-        val account = requireAccount(workspaceId, request.accountId, "Account is required")
-        val destination = if (request.type == TransactionType.TRANSFER) {
-            requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
-        } else {
-            null
-        }
-        val category = resolveCategory(workspaceId, request)
-        val amount = request.amount.money().positive()
-        val currency = (request.currency ?: account.currency).currencyCode()
-        validateTransaction(account, destination, category, request.type, currency)
+        val resolved = transactionValidationService.resolveForRequest(workspaceId, request)
         val now = Instant.now()
 
         val transaction = transactionRepository.save(
             Transaction(
                 workspace = workspace,
-                account = account,
-                destinationAccount = destination,
+                account = resolved.account,
+                destinationAccount = resolved.destinationAccount,
                 type = request.type,
-                category = category,
-                amount = amount,
-                currency = currency,
+                category = resolved.category,
+                amount = resolved.amount,
+                currency = resolved.currency,
                 date = request.date,
                 description = request.description.clean(),
                 notes = request.notes.clean(),
@@ -183,28 +168,19 @@ class TransactionService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
         transactionLedgerService.reverse(transaction)
-        val account = requireAccount(workspaceId, request.accountId, "Account is required")
-        val destination = if (request.type == TransactionType.TRANSFER) {
-            requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
-        } else {
-            null
-        }
-        val category = resolveCategory(workspaceId, request)
-        val amount = request.amount.money().positive()
-        val currency = (request.currency ?: account.currency).currencyCode()
-        validateTransaction(account, destination, category, request.type, currency)
+        val resolved = transactionValidationService.resolveForRequest(workspaceId, request)
 
         val newAttachmentUrl = request.attachmentUrl.clean()
         val oldAttachmentUrl = transaction.attachmentUrl.clean()
         val attachmentUrlChanged = oldAttachmentUrl != newAttachmentUrl
         mergePriorAttachments(transaction, newAttachmentUrl, request.priorAttachmentUrls, attachmentUrlChanged)
 
-        transaction.account = account
-        transaction.destinationAccount = destination
+        transaction.account = resolved.account
+        transaction.destinationAccount = resolved.destinationAccount
         transaction.type = request.type
-        transaction.category = category
-        transaction.amount = amount
-        transaction.currency = currency
+        transaction.category = resolved.category
+        transaction.amount = resolved.amount
+        transaction.currency = resolved.currency
         transaction.date = request.date
         transaction.description = request.description.clean()
         transaction.notes = request.notes.clean()
@@ -227,16 +203,13 @@ class TransactionService(
     fun bulkUpdate(jwt: Jwt, workspaceId: UUID, request: BulkUpdateTransactionsRequest): BulkActionResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
-        val category = request.categoryId?.let {
-            categoryRepository.findByIdAndWorkspaceId(it, workspaceId)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
-        }
+        val category = transactionValidationService.resolveCategory(workspaceId, request.categoryId)
         transactions.forEach { transaction ->
             if (category != null) {
                 if (transaction.type == TransactionType.TRANSFER) {
                     throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer transactions cannot have categories")
                 }
-                validateCategory(category, transaction.type)
+                transactionValidationService.validateCategoryForType(category, transaction.type)
                 transaction.category = category
             }
             transaction.tags.addAll(request.addTags.normalizedTags())
@@ -257,68 +230,11 @@ class TransactionService(
         return BulkActionResponse(deleted = transactions.size)
     }
 
-    private fun validateTransaction(account: Account, destination: Account?, category: Category?, type: TransactionType, currency: String) {
-        if (account.isArchived || destination?.isArchived == true) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived accounts cannot be used for new transactions")
-        }
-        if (account.currency != currency || destination?.currency?.let { it != currency } == true) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transaction currency must match account currency")
-        }
-        if (type == TransactionType.TRANSFER && (destination == null || destination.id == account.id)) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer requires a different destination account")
-        }
-        if (type != TransactionType.TRANSFER && category == null) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Income and expense transactions require a category")
-        }
-        if (type == TransactionType.TRANSFER && category != null) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer transactions cannot have categories")
-        }
-        category?.let { validateCategory(it, type) }
-    }
-
-    private fun validateCategory(category: Category, type: TransactionType) {
-        if (category.isArchived) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived categories cannot be used for new transactions")
-        }
-        if (type == TransactionType.INCOME && category.type != CategoryType.INCOME) {
-            throw ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Income transactions require an income category; selected category '${category.name}' is ${category.type}"
-            )
-        }
-        if (type == TransactionType.EXPENSE && category.type != CategoryType.EXPENSE) {
-            throw ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Expense transactions require an expense category; selected category '${category.name}' is ${category.type}"
-            )
-        }
-    }
-
-    private fun resolveCategory(workspaceId: UUID, request: TransactionRequest): Category? =
-        request.categoryId?.let {
-            categoryRepository.findByIdAndWorkspaceId(it, workspaceId)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
-        }
-
-    private fun requireAccount(workspaceId: UUID, accountId: UUID?, message: String): Account =
-        accountRepository.findByIdAndWorkspaceId(accountId ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message), workspaceId)
-            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
-
     private fun requireTransaction(workspaceId: UUID, transactionId: UUID): Transaction =
         transactionRepository.findByIdAndWorkspaceId(transactionId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found")
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
-    private fun BigDecimal.positive(): BigDecimal =
-        takeIf { it > BigDecimal.ZERO } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount must be greater than zero")
-
-    private fun String.currencyCode(): String {
-        val value = trim().uppercase()
-        if (!Regex("[A-Z]{3}").matches(value)) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Currency must be a 3-letter ISO code")
-        }
-        return value
-    }
 
     private fun mergePriorAttachments(
         transaction: Transaction,
