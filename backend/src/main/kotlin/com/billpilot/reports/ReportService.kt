@@ -32,6 +32,7 @@ import kotlin.math.sqrt
 @Transactional(readOnly = true)
 class ReportService(
     private val transactionRepository: TransactionRepository,
+    private val reportTransactionScopeService: ReportTransactionScopeService,
     private val membershipRepository: WorkspaceMembershipRepository,
     private val invitationRepository: WorkspaceInvitationRepository,
     private val accountRepository: AccountRepository,
@@ -49,7 +50,16 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<MonthlyIncomeExpenseResponse> {
-        val transactions = scopedTransactions(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        val transactions = reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
         val start = YearMonth.from(from)
         val end = YearMonth.from(to)
         return generateSequence(start) { it.plusMonths(1) }
@@ -78,7 +88,16 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<SpendingByCategoryResponse> {
-        val expenses = scopedTransactions(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        val expenses = reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
             .filter { it.type == TransactionType.EXPENSE && it.category != null }
         val total = expenses.sumOf { it.amount }.money()
         return expenses
@@ -105,7 +124,16 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<CashFlowResponse> =
-        scopedTransactions(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
             .groupBy { it.date }
             .toSortedMap()
             .map { (date, transactions) ->
@@ -129,7 +157,16 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<TopCustomerResponse> {
-        val transactions = scopedTransactions(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        val transactions = reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
         val income = transactions.filter { it.type == TransactionType.INCOME }
         return income
             .groupBy { merchantKey(it) }
@@ -156,7 +193,7 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<UnpaidInvoiceResponse> {
-        requireMembership(jwt, workspaceId)
+        reportTransactionScopeService.requireMembership(jwt, workspaceId)
         return invoiceSnapshots(workspaceId, from, to, currency, member)
             .filter { it.dueDate in from..to }
             .map { invoice ->
@@ -181,7 +218,16 @@ class ReportService(
         currency: String?,
         member: String?
     ): ReportInsightsResponse {
-        val transactions = scopedTransactions(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        val transactions = reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
         val months = monthRange(from, to)
         val incomeTransactions = transactions.filter { it.type == TransactionType.INCOME }
         val expenseTransactions = transactions.filter { it.type == TransactionType.EXPENSE }
@@ -202,6 +248,351 @@ class ReportService(
         val attachmentCoveragePercent = ratioPercent(
             BigDecimal(attachmentCount),
             BigDecimal(transactions.size)
+        )
+        val transactions = reportTransactionScopeService.scopedTransactions(
+            jwt,
+            workspaceId,
+            from,
+            to,
+            accountId,
+            categoryId,
+            currency,
+            member
+        )
+        val months = monthRange(from, to)
+        val incomeTransactions = transactions.filter { it.type == TransactionType.INCOME }
+        val expenseTransactions = transactions.filter { it.type == TransactionType.EXPENSE }
+        val transferTransactions = transactions.filter { it.type == TransactionType.TRANSFER }
+        val totalIncome = incomeTransactions.sumOf { it.amount }.money()
+        val totalExpense = expenseTransactions.sumOf { it.amount }.money()
+        val net = totalIncome.subtract(totalExpense).money()
+        val savingsRate = ratioPercent(net, totalIncome)
+
+        val recurringExpense = expenseTransactions
+            .filter { it.createdBy.startsWith("recurring-rule:") }
+            .sumOf { it.amount }
+            .money()
+        val oneTimeExpense = totalExpense.subtract(recurringExpense).money()
+        val recurringPercent = ratioPercent(recurringExpense, totalExpense)
+
+        val attachmentCount = transactions.count { !it.attachmentUrl.isNullOrBlank() }
+        val attachmentCoveragePercent = ratioPercent(
+            BigDecimal(attachmentCount),
+            BigDecimal(transactions.size)
+        )
+
+        val savingsRateSeries = months.map { month ->
+            val monthly = transactions.filter { YearMonth.from(it.date) == month }
+            val income = monthly.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }.money()
+            val expenses = monthly.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }.money()
+            val monthlyNet = income.subtract(expenses).money()
+            SavingsRatePointResponse(
+                month = month.toString(),
+                savingsRatePercent = ratioPercent(monthlyNet, income)
+            )
+        }
+
+        val targetMonth = YearMonth.from(to)
+        val allBudgets = budgetRepository.findByWorkspaceIdOrderByYearAscMonthAsc(workspaceId)
+        val budgetsByMonth = allBudgets.groupBy { YearMonth.of(it.year, it.month) }
+        val fallbackMonth = when {
+            budgetsByMonth.containsKey(targetMonth) -> targetMonth
+            else -> budgetsByMonth.keys
+                .filter { !it.isAfter(targetMonth) }
+                .maxOrNull()
+                ?: budgetsByMonth.keys.maxOrNull()
+        }
+
+        val spentByCategoryByMonth = transactions
+            .filter { it.type == TransactionType.EXPENSE && it.category != null }
+            .groupBy { YearMonth.from(it.date) to it.category!! }
+            .mapValues { (_, txns) -> txns.sumOf { it.amount }.money() }
+
+        val budgetVariance = fallbackMonth?.let { sourceMonth ->
+            budgetsByMonth[sourceMonth].orEmpty().map { budget ->
+                val actual = spentByCategoryByMonth[sourceMonth to budget.category] ?: BigDecimal.ZERO.setScale(2)
+                val planned = budget.plannedAmount.money()
+                val variance = actual.subtract(planned).money()
+                BudgetVarianceResponse(
+                    categoryId = budget.category.id.toString(),
+                    categoryName = budget.category.name,
+                    planned = planned,
+                    actual = actual,
+                    variance = variance,
+                    variancePercent = ratioPercent(variance, planned)
+                )
+            }
+        } ?: emptyList()
+
+        val budgetVarianceMonthly = months.map { month ->
+            val monthBudgets = budgetsByMonth[month].orEmpty()
+            val planned = monthBudgets.sumOf { it.plannedAmount }.money()
+            val actual = spentByCategoryByMonth
+                .filterKeys { (bucketMonth, _) -> bucketMonth == month }
+                .values
+                .fold(BigDecimal.ZERO.setScale(2), BigDecimal::add)
+                .money()
+            BudgetVarianceMonthlyResponse(
+                month = month.toString(),
+                planned = planned,
+                actual = actual,
+                variance = actual.subtract(planned).money()
+            )
+        }
+
+        val topMerchants = expenseTransactions
+            .groupBy { merchantKey(it) }
+            .map { (merchant, txns) -> merchant to txns.sumOf { it.amount }.money() }
+            .sortedByDescending { it.second }
+            .take(10)
+            .map { (merchant, amount) ->
+                TopMerchantResponse(
+                    merchant = merchant,
+                    amount = amount,
+                    percentOfExpense = ratioPercent(amount, totalExpense)
+                )
+            }
+
+        val monthlyExpenseTotals = months.map { month ->
+            transactions.filter { it.type == TransactionType.EXPENSE && YearMonth.from(it.date) == month }
+                .sumOf { it.amount }
+                .money()
+        }
+        val monthlyBurnRate = if (monthlyExpenseTotals.isEmpty()) BigDecimal.ZERO.setScale(2)
+        else monthlyExpenseTotals.reduce(BigDecimal::add)
+            .divide(BigDecimal(monthlyExpenseTotals.size), 2, RoundingMode.HALF_UP)
+        val currentBalance = accountRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)
+            .filter { !it.isArchived && (accountId == null || it.id == accountId) }
+            .sumOf { it.currentBalance }
+            .money()
+        val runway = if (monthlyBurnRate > BigDecimal.ZERO) {
+            currentBalance.divide(monthlyBurnRate, 2, RoundingMode.HALF_UP)
+        } else {
+            BigDecimal.ZERO.setScale(2)
+        }
+
+        val currentMonth = targetMonth
+        val previousMonth = currentMonth.minusMonths(1)
+        val previousYearMonth = currentMonth.minusYears(1)
+        val currentMonthExpense = sumByMonthAndType(transactions, currentMonth, TransactionType.EXPENSE)
+        val previousMonthExpense = sumByMonthAndType(transactions, previousMonth, TransactionType.EXPENSE)
+        val previousYearExpense = sumByMonthAndType(transactions, previousYearMonth, TransactionType.EXPENSE)
+        val expenseGrowth = ExpenseGrowthResponse(
+            monthOverMonthPercent = ratioPercent(currentMonthExpense.subtract(previousMonthExpense).money(), previousMonthExpense),
+            yearOverYearPercent = ratioPercent(currentMonthExpense.subtract(previousYearExpense).money(), previousYearExpense)
+        )
+
+        val monthlyIncomeTotals = months.map { month ->
+            transactions.filter { it.type == TransactionType.INCOME && YearMonth.from(it.date) == month }
+                .sumOf { it.amount }
+                .money()
+        }
+        val avgIncome = if (monthlyIncomeTotals.isEmpty()) BigDecimal.ZERO.setScale(2)
+        else monthlyIncomeTotals.reduce(BigDecimal::add)
+            .divide(BigDecimal(monthlyIncomeTotals.size), 2, RoundingMode.HALF_UP)
+        val incomeStdDev = stdDev(monthlyIncomeTotals)
+        val stabilityScore = if (avgIncome > BigDecimal.ZERO) {
+            BigDecimal(100).subtract(
+                incomeStdDev.divide(avgIncome, 4, RoundingMode.HALF_UP)
+                    .multiply(BigDecimal(100))
+            ).coerceIn(BigDecimal.ZERO, BigDecimal(100)).setScale(2, RoundingMode.HALF_UP)
+        } else {
+            BigDecimal.ZERO.setScale(2)
+        }
+
+        val nonTransferTransactions = transactions.filter { it.type != TransactionType.TRANSFER }
+        val nonTransferAmounts = nonTransferTransactions.map { it.amount }
+        val largeThreshold = percentile(nonTransferAmounts, 0.90)
+        val largeCandidates = nonTransferTransactions
+            .filter { it.amount >= largeThreshold }
+            .sortedByDescending { it.amount }
+        val selectedLargeTransactions = if (largeCandidates.isNotEmpty()) {
+            largeCandidates
+        } else {
+            nonTransferTransactions.sortedByDescending { it.amount }.take(10)
+        }
+        val largeTransactions = selectedLargeTransactions
+            .take(20)
+            .map {
+                LargeTransactionResponse(
+                    id = it.id.toString(),
+                    date = it.date.toString(),
+                    description = it.description,
+                    accountName = it.account.name,
+                    amount = it.amount.money(),
+                    currency = it.currency,
+                    type = it.type.name
+                )
+            }
+
+        val categorySeasonality = transactions
+            .filter { it.type == TransactionType.EXPENSE && it.category != null }
+            .groupBy { it.category!! }
+            .map { (category, categoryTxns) ->
+                val monthTotals = months.map { month ->
+                    val amount = categoryTxns
+                        .filter { YearMonth.from(it.date) == month }
+                        .sumOf { it.amount }
+                        .money()
+                    CategoryMonthAmountResponse(month = month.toString(), amount = amount)
+                }
+                CategorySeasonalityResponse(
+                    categoryId = category.id.toString(),
+                    categoryName = category.name,
+                    monthly = monthTotals
+                )
+            }
+            .sortedByDescending { row -> row.monthly.sumOf { it.amount } }
+            .take(8)
+
+        val refundKeywords = listOf("refund", "chargeback", "reversal", "dispute")
+        val flaggedRefunds = expenseTransactions.count { txn ->
+            val text = "${txn.description.orEmpty()} ${txn.notes.orEmpty()} ${txn.tags.joinToString(" ")} ${txn.category?.name.orEmpty()}".lowercase()
+            refundKeywords.any { keyword -> text.contains(keyword) }
+        }
+        val refundRate = ratioPercent(BigDecimal(flaggedRefunds), BigDecimal(expenseTransactions.size))
+
+        val deductibleKeywords = listOf(
+            "tax", "vat", "software", "office", "equipment", "travel", "internet",
+            "phone", "utilities", "rent", "insurance", "professional", "subscription"
+        )
+        val taxCategoryTotals = expenseTransactions
+            .filter { txn ->
+                val key = txn.category?.name?.lowercase().orEmpty()
+                deductibleKeywords.any { key.contains(it) }
+            }
+            .groupBy { it.category?.name ?: "Uncategorized" }
+            .map { (name, txns) -> TaxCategoryTotalResponse(name, txns.sumOf { it.amount }.money()) }
+            .sortedByDescending { it.amount }
+
+        val transferVolume = transferTransactions
+            .groupBy { "${it.account.name} -> ${it.destinationAccount?.name ?: "Unknown"}" }
+            .map { (pair, txns) ->
+                val source = pair.substringBefore(" -> ")
+                val destination = pair.substringAfter(" -> ")
+                TransferVolumeResponse(
+                    sourceAccount = source,
+                    destinationAccount = destination,
+                    amount = txns.sumOf { it.amount }.money()
+                )
+            }
+            .sortedByDescending { it.amount }
+            .take(12)
+
+        val anomalyIds = detectAnomalies(transactions)
+        val resolvedCount = transactions.count { it.id?.toString() in anomalyIds && it.notes.orEmpty().lowercase().contains("reviewed") }
+        val unresolvedCount = anomalyIds.size - resolvedCount
+
+        val startInstant = from.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)
+        val endInstant = to.plusDays(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC)
+        val workspaceMembers = membershipRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)
+        val pendingInvites = invitationRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId)
+            .count { it.status == InvitationStatus.PENDING }
+        val createdTransactions = transactions.count { it.createdAt in startInstant..endInstant }
+        val editedTransactions = transactions.count { it.updatedAt in startInstant..endInstant && it.updatedAt != it.createdAt }
+
+        val recurringRulesInWindow = recurringRuleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId)
+            .count { it.nextRunAt in from..to }
+        val forecastMpe = forecastMape(monthlyExpenseTotals)
+        val forecastAvailable = recurringRulesInWindow > 0 && forecastMpe != null
+
+        val unpaid = unpaidInvoices(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
+        val overdue = unpaid.filter { LocalDate.parse(it.dueDate).isBefore(LocalDate.now()) }
+        val overdueTotal = overdue.sumOf { it.amount }.money()
+        val agingBuckets = listOf(
+            "0-30" to 0L..30L,
+            "31-60" to 31L..60L,
+            "61-90" to 61L..90L,
+            "90+" to 91L..Long.MAX_VALUE
+        ).map { (bucket, range) ->
+            val amount = overdue
+                .filter { invoice ->
+                    val dueDate = LocalDate.parse(invoice.dueDate)
+                    val overdueDays = java.time.temporal.ChronoUnit.DAYS.between(dueDate, LocalDate.now())
+                    overdueDays in range
+                }
+                .sumOf { it.amount }
+                .money()
+            InvoiceAgingBucketResponse(bucket = bucket, amount = amount)
+        }
+
+        val accountsReceivable = accountsReceivableMetric(workspaceId, from, to, currency, member)
+
+        return ReportInsightsResponse(
+            overview = ReportOverviewResponse(
+                totalIncome = totalIncome,
+                totalExpense = totalExpense,
+                net = net,
+                savingsRatePercent = savingsRate,
+                recurringExpensePercent = recurringPercent,
+                attachmentCoveragePercent = attachmentCoveragePercent
+            ),
+            savingsRateSeries = savingsRateSeries,
+            budgetVarianceSourceMonth = fallbackMonth?.toString(),
+            budgetVariance = budgetVariance,
+            budgetVarianceMonthly = budgetVarianceMonthly,
+            topMerchants = topMerchants,
+            recurringVsOneTime = RecurringVsOneTimeResponse(
+                recurringExpense = recurringExpense,
+                oneTimeExpense = oneTimeExpense.max(BigDecimal.ZERO).money(),
+                recurringPercent = recurringPercent
+            ),
+            burnRate = BurnRateResponse(
+                monthlyBurnRate = monthlyBurnRate,
+                currentBalance = currentBalance,
+                estimatedRunwayMonths = runway
+            ),
+            invoiceAging = InvoiceAgingResponse(
+                available = unpaid.isNotEmpty(),
+                overdueTotal = overdueTotal,
+                buckets = agingBuckets
+            ),
+            accountsReceivable = accountsReceivable,
+            expenseGrowth = expenseGrowth,
+            incomeStability = IncomeStabilityResponse(
+                averageMonthlyIncome = avgIncome,
+                monthlyIncomeStdDev = incomeStdDev,
+                stabilityScore = stabilityScore
+            ),
+            largeTransactionRange = LargeTransactionRangeResponse(
+                minAmount = nonTransferAmounts.minOrNull()?.money() ?: BigDecimal.ZERO.setScale(2),
+                maxAmount = nonTransferAmounts.maxOrNull()?.money() ?: BigDecimal.ZERO.setScale(2),
+                thresholdAmount = largeThreshold.money(),
+                consideredCount = nonTransferTransactions.size
+            ),
+            largeTransactions = largeTransactions,
+            categorySeasonality = categorySeasonality,
+            refundChargeback = RefundChargebackResponse(
+                flaggedCount = flaggedRefunds,
+                totalExpenseCount = expenseTransactions.size,
+                ratePercent = refundRate
+            ),
+            taxSummary = TaxSummaryResponse(
+                deductibleTotal = taxCategoryTotals.sumOf { it.amount }.money(),
+                categories = taxCategoryTotals.take(10)
+            ),
+            transferVolume = transferVolume,
+            attachmentCoverage = AttachmentCoverageResponse(
+                attachedCount = attachmentCount,
+                transactionCount = transactions.size,
+                coveragePercent = attachmentCoveragePercent
+            ),
+            anomalies = AnomalySummaryResponse(
+                flaggedCount = anomalyIds.size,
+                resolvedCount = resolvedCount,
+                unresolvedCount = unresolvedCount,
+                flaggedTransactionIds = anomalyIds
+            ),
+            forecastAccuracy = ForecastAccuracyResponse(
+                available = forecastAvailable,
+                meanAbsolutePercentError = forecastMpe ?: BigDecimal.ZERO.setScale(2)
+            ),
+            workspaceActivity = WorkspaceActivityResponse(
+                memberships = workspaceMembers.size,
+                pendingInvitations = pendingInvites,
+                createdTransactions = createdTransactions,
+                editedTransactions = editedTransactions
+            )
         )
 
         val savingsRateSeries = months.map { month ->
@@ -600,31 +991,6 @@ class ReportService(
 
         return blocks.joinToString("\n")
     }
-
-    private fun scopedTransactions(
-        jwt: Jwt,
-        workspaceId: UUID,
-        from: LocalDate,
-        to: LocalDate,
-        accountId: UUID?,
-        categoryId: UUID?,
-        currency: String?,
-        member: String?
-    ): List<Transaction> {
-        requireMembership(jwt, workspaceId)
-        val normalizedCurrency = currency?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
-        val normalizedMember = member?.trim()?.takeIf { it.isNotBlank() }
-        return transactionRepository.findReportTransactions(workspaceId)
-            .filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
-            .filter { accountId == null || it.account.id == accountId || it.destinationAccount?.id == accountId }
-            .filter { categoryId == null || it.category?.id == categoryId }
-            .filter { normalizedCurrency == null || it.currency.equals(normalizedCurrency, ignoreCase = true) }
-            .filter { normalizedMember == null || it.createdBy == normalizedMember }
-    }
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
 
     private fun List<Transaction>.sumByType(type: TransactionType): BigDecimal =
         filter { it.type == type }.sumOf { it.amount }.money()

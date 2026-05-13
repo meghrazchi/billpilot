@@ -1,9 +1,6 @@
 package com.billpilot.transactions
 
 import com.billpilot.accounts.Account
-import com.billpilot.accounts.AccountEntry
-import com.billpilot.accounts.AccountEntryRepository
-import com.billpilot.accounts.AccountEntryType
 import com.billpilot.accounts.AccountRepository
 import com.billpilot.categories.Category
 import com.billpilot.categories.CategoryRepository
@@ -31,7 +28,7 @@ import java.util.UUID
 class TransactionService(
     private val transactionRepository: TransactionRepository,
     private val accountRepository: AccountRepository,
-    private val accountEntryRepository: AccountEntryRepository,
+    private val transactionLedgerService: TransactionLedgerService,
     private val categoryRepository: CategoryRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val membershipRepository: WorkspaceMembershipRepository
@@ -177,7 +174,7 @@ class TransactionService(
                 tags = request.tags.normalizedTags().toMutableSet()
             )
         )
-        applyEffects(transaction)
+        transactionLedgerService.apply(transaction)
         return transaction.toResponse()
     }
 
@@ -185,7 +182,7 @@ class TransactionService(
     fun update(jwt: Jwt, workspaceId: UUID, transactionId: UUID, request: TransactionRequest): TransactionResponse {
         requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
-        reverseEffects(transaction)
+        transactionLedgerService.reverse(transaction)
         val account = requireAccount(workspaceId, request.accountId, "Account is required")
         val destination = if (request.type == TransactionType.TRANSFER) {
             requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
@@ -214,7 +211,7 @@ class TransactionService(
         transaction.attachmentUrl = newAttachmentUrl
         transaction.tags = request.tags.normalizedTags().toMutableSet()
         transaction.updatedAt = Instant.now()
-        applyEffects(transaction)
+        transactionLedgerService.apply(transaction)
         return transaction.toResponse()
     }
 
@@ -222,7 +219,7 @@ class TransactionService(
     fun delete(jwt: Jwt, workspaceId: UUID, transactionId: UUID) {
         requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
-        reverseEffects(transaction)
+        transactionLedgerService.reverse(transaction)
         transactionRepository.delete(transaction)
     }
 
@@ -254,70 +251,11 @@ class TransactionService(
         requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
         transactions.forEach { transaction ->
-            reverseEffects(transaction)
+            transactionLedgerService.reverse(transaction)
             transactionRepository.delete(transaction)
         }
         return BulkActionResponse(deleted = transactions.size)
     }
-
-    private fun applyEffects(transaction: Transaction) {
-        val transactionId = transaction.id ?: throw IllegalStateException("Transaction ID is missing")
-        val now = Instant.now()
-        val entries = when (transaction.type) {
-            TransactionType.INCOME -> {
-                transaction.account.currentBalance = transaction.account.currentBalance.add(transaction.amount).money()
-                listOf(transaction.entry(AccountEntryType.ADJUSTMENT, transaction.amount, transaction.account.currentBalance, transactionId, now))
-            }
-            TransactionType.EXPENSE -> {
-                transaction.account.currentBalance = transaction.account.currentBalance.subtract(transaction.amount).money()
-                listOf(transaction.entry(AccountEntryType.ADJUSTMENT, transaction.amount.negate(), transaction.account.currentBalance, transactionId, now))
-            }
-            TransactionType.TRANSFER -> {
-                val destination = transaction.destinationAccount ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Destination account is required")
-                transaction.account.currentBalance = transaction.account.currentBalance.subtract(transaction.amount).money()
-                destination.currentBalance = destination.currentBalance.add(transaction.amount).money()
-                val groupId = UUID.randomUUID()
-                listOf(
-                    transaction.entry(AccountEntryType.TRANSFER_DEBIT, transaction.amount.negate(), transaction.account.currentBalance, transactionId, now, groupId),
-                    transaction.entry(AccountEntryType.TRANSFER_CREDIT, transaction.amount, destination.currentBalance, transactionId, now, groupId, destination)
-                )
-            }
-        }
-        transaction.account.updatedAt = now
-        transaction.destinationAccount?.updatedAt = now
-        accountEntryRepository.saveAll(entries)
-    }
-
-    private fun reverseEffects(transaction: Transaction) {
-        val transactionId = transaction.id ?: return
-        val entries = accountEntryRepository.findByTransactionId(transactionId)
-        entries.forEach { entry ->
-            entry.account.currentBalance = entry.account.currentBalance.subtract(entry.amount).money()
-            entry.account.updatedAt = Instant.now()
-        }
-        accountEntryRepository.deleteByTransactionId(transactionId)
-    }
-
-    private fun Transaction.entry(
-        entryType: AccountEntryType,
-        delta: BigDecimal,
-        balanceAfter: BigDecimal,
-        transactionId: UUID,
-        createdAt: Instant,
-        transferGroupId: UUID? = null,
-        entryAccount: Account = account
-    ): AccountEntry =
-        AccountEntry(
-            workspace = workspace,
-            account = entryAccount,
-            type = entryType,
-            amount = delta,
-            balanceAfter = balanceAfter,
-            description = description ?: type.name,
-            transferGroupId = transferGroupId,
-            transactionId = transactionId,
-            createdAt = createdAt
-        )
 
     private fun validateTransaction(account: Account, destination: Account?, category: Category?, type: TransactionType, currency: String) {
         if (account.isArchived || destination?.isArchived == true) {
