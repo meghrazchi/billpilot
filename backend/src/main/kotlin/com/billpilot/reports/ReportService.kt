@@ -14,19 +14,17 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
-import java.math.MathContext
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.UUID
-import kotlin.math.pow
-import kotlin.math.sqrt
 
 @Service
 @Transactional(readOnly = true)
 class ReportService(
+    private val reportAnalyticsService: ReportAnalyticsService,
     private val reportTransactionScopeService: ReportTransactionScopeService,
     private val membershipRepository: WorkspaceMembershipRepository,
     private val invitationRepository: WorkspaceInvitationRepository,
@@ -164,7 +162,7 @@ class ReportService(
         )
         val income = transactions.filter { it.type == TransactionType.INCOME }
         return income
-            .groupBy { merchantKey(it) }
+            .groupBy { reportAnalyticsService.merchantKey(it) }
             .map { (customerName, txns) ->
                 val revenue = txns.sumOf { it.amount }.money()
                 TopCustomerResponse(
@@ -212,24 +210,24 @@ class ReportService(
             currency,
             member
         )
-        val months = monthRange(from, to)
+        val months = reportAnalyticsService.monthRange(from, to)
         val incomeTransactions = transactions.filter { it.type == TransactionType.INCOME }
         val expenseTransactions = transactions.filter { it.type == TransactionType.EXPENSE }
         val transferTransactions = transactions.filter { it.type == TransactionType.TRANSFER }
         val totalIncome = incomeTransactions.sumOf { it.amount }.money()
         val totalExpense = expenseTransactions.sumOf { it.amount }.money()
         val net = totalIncome.subtract(totalExpense).money()
-        val savingsRate = ratioPercent(net, totalIncome)
+        val savingsRate = reportAnalyticsService.ratioPercent(net, totalIncome)
 
         val recurringExpense = expenseTransactions
             .filter { it.createdBy.startsWith("recurring-rule:") }
             .sumOf { it.amount }
             .money()
         val oneTimeExpense = totalExpense.subtract(recurringExpense).money()
-        val recurringPercent = ratioPercent(recurringExpense, totalExpense)
+        val recurringPercent = reportAnalyticsService.ratioPercent(recurringExpense, totalExpense)
 
         val attachmentCount = transactions.count { !it.attachmentUrl.isNullOrBlank() }
-        val attachmentCoveragePercent = ratioPercent(
+        val attachmentCoveragePercent = reportAnalyticsService.ratioPercent(
             BigDecimal(attachmentCount),
             BigDecimal(transactions.size)
         )
@@ -241,7 +239,7 @@ class ReportService(
             val monthlyNet = income.subtract(expenses).money()
             SavingsRatePointResponse(
                 month = month.toString(),
-                savingsRatePercent = ratioPercent(monthlyNet, income)
+                savingsRatePercent = reportAnalyticsService.ratioPercent(monthlyNet, income)
             )
         }
 
@@ -272,7 +270,7 @@ class ReportService(
                     planned = planned,
                     actual = actual,
                     variance = variance,
-                    variancePercent = ratioPercent(variance, planned)
+                    variancePercent = reportAnalyticsService.ratioPercent(variance, planned)
                 )
             }
         } ?: emptyList()
@@ -294,7 +292,7 @@ class ReportService(
         }
 
         val topMerchants = expenseTransactions
-            .groupBy { merchantKey(it) }
+            .groupBy { reportAnalyticsService.merchantKey(it) }
             .map { (merchant, txns) -> merchant to txns.sumOf { it.amount }.money() }
             .sortedByDescending { it.second }
             .take(10)
@@ -302,7 +300,7 @@ class ReportService(
                 TopMerchantResponse(
                     merchant = merchant,
                     amount = amount,
-                    percentOfExpense = ratioPercent(amount, totalExpense)
+                    percentOfExpense = reportAnalyticsService.ratioPercent(amount, totalExpense)
                 )
             }
 
@@ -327,12 +325,12 @@ class ReportService(
         val currentMonth = targetMonth
         val previousMonth = currentMonth.minusMonths(1)
         val previousYearMonth = currentMonth.minusYears(1)
-        val currentMonthExpense = sumByMonthAndType(transactions, currentMonth, TransactionType.EXPENSE)
-        val previousMonthExpense = sumByMonthAndType(transactions, previousMonth, TransactionType.EXPENSE)
-        val previousYearExpense = sumByMonthAndType(transactions, previousYearMonth, TransactionType.EXPENSE)
+        val currentMonthExpense = reportAnalyticsService.sumByMonthAndType(transactions, currentMonth, TransactionType.EXPENSE)
+        val previousMonthExpense = reportAnalyticsService.sumByMonthAndType(transactions, previousMonth, TransactionType.EXPENSE)
+        val previousYearExpense = reportAnalyticsService.sumByMonthAndType(transactions, previousYearMonth, TransactionType.EXPENSE)
         val expenseGrowth = ExpenseGrowthResponse(
-            monthOverMonthPercent = ratioPercent(currentMonthExpense.subtract(previousMonthExpense).money(), previousMonthExpense),
-            yearOverYearPercent = ratioPercent(currentMonthExpense.subtract(previousYearExpense).money(), previousYearExpense)
+            monthOverMonthPercent = reportAnalyticsService.ratioPercent(currentMonthExpense.subtract(previousMonthExpense).money(), previousMonthExpense),
+            yearOverYearPercent = reportAnalyticsService.ratioPercent(currentMonthExpense.subtract(previousYearExpense).money(), previousYearExpense)
         )
 
         val monthlyIncomeTotals = months.map { month ->
@@ -343,7 +341,7 @@ class ReportService(
         val avgIncome = if (monthlyIncomeTotals.isEmpty()) BigDecimal.ZERO.setScale(2)
         else monthlyIncomeTotals.reduce(BigDecimal::add)
             .divide(BigDecimal(monthlyIncomeTotals.size), 2, RoundingMode.HALF_UP)
-        val incomeStdDev = stdDev(monthlyIncomeTotals)
+        val incomeStdDev = reportAnalyticsService.stdDev(monthlyIncomeTotals)
         val stabilityScore = if (avgIncome > BigDecimal.ZERO) {
             BigDecimal(100).subtract(
                 incomeStdDev.divide(avgIncome, 4, RoundingMode.HALF_UP)
@@ -355,7 +353,7 @@ class ReportService(
 
         val nonTransferTransactions = transactions.filter { it.type != TransactionType.TRANSFER }
         val nonTransferAmounts = nonTransferTransactions.map { it.amount }
-        val largeThreshold = percentile(nonTransferAmounts, 0.90)
+        val largeThreshold = reportAnalyticsService.percentile(nonTransferAmounts, 0.90)
         val largeCandidates = nonTransferTransactions
             .filter { it.amount >= largeThreshold }
             .sortedByDescending { it.amount }
@@ -403,7 +401,7 @@ class ReportService(
             val text = "${txn.description.orEmpty()} ${txn.notes.orEmpty()} ${txn.tags.joinToString(" ")} ${txn.category?.name.orEmpty()}".lowercase()
             refundKeywords.any { keyword -> text.contains(keyword) }
         }
-        val refundRate = ratioPercent(BigDecimal(flaggedRefunds), BigDecimal(expenseTransactions.size))
+        val refundRate = reportAnalyticsService.ratioPercent(BigDecimal(flaggedRefunds), BigDecimal(expenseTransactions.size))
 
         val deductibleKeywords = listOf(
             "tax", "vat", "software", "office", "equipment", "travel", "internet",
@@ -432,7 +430,7 @@ class ReportService(
             .sortedByDescending { it.amount }
             .take(12)
 
-        val anomalyIds = detectAnomalies(transactions)
+        val anomalyIds = reportAnalyticsService.detectAnomalies(transactions)
         val resolvedCount = transactions.count { it.id?.toString() in anomalyIds && it.notes.orEmpty().lowercase().contains("reviewed") }
         val unresolvedCount = anomalyIds.size - resolvedCount
 
@@ -446,7 +444,7 @@ class ReportService(
 
         val recurringRulesInWindow = recurringRuleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId)
             .count { it.nextRunAt in from..to }
-        val forecastMpe = forecastMape(monthlyExpenseTotals)
+        val forecastMpe = reportAnalyticsService.forecastMape(monthlyExpenseTotals)
         val forecastAvailable = recurringRulesInWindow > 0 && forecastMpe != null
 
         val unpaid = unpaidInvoices(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
@@ -635,81 +633,6 @@ class ReportService(
         filter { it.type == type }.sumOf { it.amount }.money()
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
-
-    private fun merchantKey(transaction: Transaction): String =
-        transaction.description?.trim()?.takeIf { it.isNotBlank() }
-            ?: transaction.category?.name
-            ?: transaction.account.name
-
-    private fun monthRange(from: LocalDate, to: LocalDate): List<YearMonth> {
-        val start = YearMonth.from(from)
-        val end = YearMonth.from(to)
-        return generateSequence(start) { it.plusMonths(1) }
-            .takeWhile { !it.isAfter(end) }
-            .toList()
-    }
-
-    private fun ratioPercent(numerator: BigDecimal, denominator: BigDecimal): BigDecimal =
-        if (denominator == BigDecimal.ZERO) {
-            BigDecimal.ZERO.setScale(2)
-        } else {
-            numerator.divide(denominator, 6, RoundingMode.HALF_UP)
-                .multiply(BigDecimal(100))
-                .setScale(2, RoundingMode.HALF_UP)
-        }
-
-    private fun sumByMonthAndType(transactions: List<Transaction>, month: YearMonth, type: TransactionType): BigDecimal =
-        transactions.filter { it.type == type && YearMonth.from(it.date) == month }
-            .sumOf { it.amount }
-            .money()
-
-    private fun stdDev(values: List<BigDecimal>): BigDecimal {
-        if (values.isEmpty()) return BigDecimal.ZERO.setScale(2)
-        val avg = values.reduce(BigDecimal::add).divide(BigDecimal(values.size), 8, RoundingMode.HALF_UP)
-        val variance = values
-            .map { it.subtract(avg).toDouble().pow(2) }
-            .average()
-        return BigDecimal(sqrt(variance), MathContext.DECIMAL64).setScale(2, RoundingMode.HALF_UP)
-    }
-
-    private fun percentile(values: List<BigDecimal>, percentile: Double): BigDecimal {
-        if (values.isEmpty()) return BigDecimal.ZERO.setScale(2)
-        val sorted = values.sorted()
-        val index = ((sorted.size - 1) * percentile).toInt().coerceIn(0, sorted.size - 1)
-        return sorted[index].money()
-    }
-
-    private fun detectAnomalies(transactions: List<Transaction>): List<String> {
-        val amounts = transactions.map { it.amount.toDouble() }
-        if (amounts.size < 8) return emptyList()
-        val avg = amounts.average()
-        val variance = amounts.map { (it - avg).pow(2) }.average()
-        val std = sqrt(variance)
-        if (std == 0.0) return emptyList()
-        return transactions
-            .filter { txn ->
-                val z = (txn.amount.toDouble() - avg) / std
-                z >= 2.5
-            }
-            .mapNotNull { it.id?.toString() }
-    }
-
-    private fun forecastMape(monthlyActuals: List<BigDecimal>): BigDecimal? {
-        if (monthlyActuals.size < 3) return null
-        val pairs = monthlyActuals
-            .zipWithNext { previous, current -> previous to current }
-            .filter { (_, actual) -> actual > BigDecimal.ZERO }
-        if (pairs.isEmpty()) return null
-        val errors = pairs.map { (forecast, actual) ->
-            actual.subtract(forecast).abs()
-                .divide(actual, 6, RoundingMode.HALF_UP)
-        }
-        val mape = errors.reduce(BigDecimal::add)
-            .divide(BigDecimal(errors.size), 6, RoundingMode.HALF_UP)
-            .multiply(BigDecimal(100))
-            .setScale(2, RoundingMode.HALF_UP)
-        return mape
-    }
 
     private fun buildCsv(headers: List<String>, rows: List<List<Any?>>): String =
         (listOf(headers) + rows)
