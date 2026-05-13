@@ -36,12 +36,24 @@ class CategoryService(
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         seedDefaults(workspace)
 
-        return categoryRepository.findByWorkspaceIdOrderByTypeAscNameAsc(workspaceId)
+        val categories = categoryRepository.findByWorkspaceIdOrderByTypeAscNameAsc(workspaceId)
             .asSequence()
             .filter { type == null || it.type == type }
             .filter { includeArchived || !it.isArchived }
-            .map { it.toResponse() }
             .toList()
+
+        val categoryIds = categories.mapNotNull { it.id }
+        val usageByCategoryId = if (categoryIds.isEmpty()) {
+            emptyMap()
+        } else {
+            transactionRepository.countByWorkspaceAndCategoryIds(workspaceId, categoryIds)
+                .associate { it.categoryId to it.usageCount }
+        }
+
+        return categories.map { category ->
+            val categoryId = category.id ?: throw IllegalStateException("Category ID is missing")
+            category.toResponse(usageByCategoryId[categoryId] ?: 0L)
+        }
     }
 
     @Transactional
@@ -216,7 +228,7 @@ class CategoryService(
         return value
     }
 
-    private fun Category.toResponse(): CategoryResponse =
+    private fun Category.toResponse(usageCount: Long? = null): CategoryResponse =
         CategoryResponse(
             id = id ?: throw IllegalStateException("Category ID is missing"),
             tenantId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
@@ -227,7 +239,7 @@ class CategoryService(
             color = color,
             isDefault = isDefault,
             isArchived = isArchived,
-            usageCount = transactionRepository.countByCategoryId(id ?: throw IllegalStateException("Category ID is missing")),
+            usageCount = usageCount ?: transactionRepository.countByCategoryId(id ?: throw IllegalStateException("Category ID is missing")),
             createdAt = createdAt,
             updatedAt = updatedAt
         )
