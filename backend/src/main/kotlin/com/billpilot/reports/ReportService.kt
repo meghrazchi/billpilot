@@ -2,16 +2,12 @@ package com.billpilot.reports
 
 import com.billpilot.accounts.AccountRepository
 import com.billpilot.budgets.BudgetRepository
-import com.billpilot.recurringpayments.InvoiceTemplate
-import com.billpilot.recurringpayments.RecurringTargetType
+import com.billpilot.recurringpayments.RecurringRuleRepository
 import com.billpilot.transactions.Transaction
-import com.billpilot.transactions.TransactionRepository
 import com.billpilot.transactions.TransactionType
 import com.billpilot.workspaces.InvitationStatus
 import com.billpilot.workspaces.WorkspaceInvitationRepository
 import com.billpilot.workspaces.WorkspaceMembershipRepository
-import com.billpilot.recurringpayments.RecurringRuleRepository
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
@@ -31,14 +27,13 @@ import kotlin.math.sqrt
 @Service
 @Transactional(readOnly = true)
 class ReportService(
-    private val transactionRepository: TransactionRepository,
     private val reportTransactionScopeService: ReportTransactionScopeService,
     private val membershipRepository: WorkspaceMembershipRepository,
     private val invitationRepository: WorkspaceInvitationRepository,
     private val accountRepository: AccountRepository,
     private val budgetRepository: BudgetRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
-    private val objectMapper: ObjectMapper
+    private val reportReceivablesService: ReportReceivablesService
 ) {
     fun incomeExpense(
         jwt: Jwt,
@@ -194,18 +189,7 @@ class ReportService(
         member: String?
     ): List<UnpaidInvoiceResponse> {
         reportTransactionScopeService.requireMembership(jwt, workspaceId)
-        return invoiceSnapshots(workspaceId, from, to, currency, member)
-            .filter { it.dueDate in from..to }
-            .map { invoice ->
-                UnpaidInvoiceResponse(
-                    invoiceId = invoice.id,
-                    customerName = invoice.customerName,
-                    dueDate = invoice.dueDate.toString(),
-                    amount = invoice.amount,
-                    status = invoice.status
-                )
-            }
-            .sortedBy { it.dueDate }
+        return reportReceivablesService.unpaidInvoices(workspaceId, from, to, currency, member)
     }
 
     fun insights(
@@ -485,7 +469,7 @@ class ReportService(
             InvoiceAgingBucketResponse(bucket = bucket, amount = amount)
         }
 
-        val accountsReceivable = accountsReceivableMetric(workspaceId, from, to, currency, member)
+        val accountsReceivable = reportReceivablesService.accountsReceivableMetric(workspaceId, from, to, currency, member)
 
         return ReportInsightsResponse(
             overview = ReportOverviewResponse(
@@ -710,83 +694,6 @@ class ReportService(
             .mapNotNull { it.id?.toString() }
     }
 
-    private fun invoiceSnapshots(
-        workspaceId: UUID,
-        from: LocalDate,
-        to: LocalDate,
-        currency: String?,
-        member: String?
-    ): List<InvoiceSnapshot> {
-        val normalizedCurrency = currency?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
-        val normalizedMember = member?.trim()?.takeIf { it.isNotBlank() }
-        return recurringRuleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId)
-            .asSequence()
-            .filter { it.targetType == RecurringTargetType.INVOICE }
-            .filter { !it.isPaused }
-            .filter { normalizedMember == null || it.createdBy == normalizedMember }
-            .mapNotNull { rule ->
-                val template = runCatching { objectMapper.readValue(rule.templateData, InvoiceTemplate::class.java) }.getOrNull()
-                    ?: return@mapNotNull null
-                val amount = template.amount.toBigDecimalOrNull()?.setScale(2, RoundingMode.HALF_UP)
-                    ?: BigDecimal.ZERO.setScale(2)
-                val dueDate = rule.nextRunAt
-                val status = if (dueDate.isBefore(LocalDate.now())) "OVERDUE" else "PENDING"
-                InvoiceSnapshot(
-                    id = rule.id?.toString() ?: return@mapNotNull null,
-                    customerName = template.customerName.ifBlank { rule.name },
-                    dueDate = dueDate,
-                    amount = amount,
-                    currency = template.currency.uppercase(),
-                    status = status
-                )
-            }
-            .filter { snapshot -> snapshot.dueDate in from..to || snapshot.status == "OVERDUE" }
-            .filter { snapshot -> normalizedCurrency == null || snapshot.currency == normalizedCurrency }
-            .toList()
-    }
-
-    private fun accountsReceivableMetric(
-        workspaceId: UUID,
-        from: LocalDate,
-        to: LocalDate,
-        currency: String?,
-        member: String?
-    ): AccountsReceivableResponse {
-        val snapshots = invoiceSnapshots(workspaceId, from, to, currency, member)
-        if (snapshots.isEmpty()) {
-            return AccountsReceivableResponse(available = false, averageCollectionDays = BigDecimal.ZERO.setScale(2))
-        }
-
-        val incomeTransactions = transactionRepository.findReportTransactions(workspaceId)
-            .filter { it.type == TransactionType.INCOME && !it.date.isBefore(from) && !it.date.isAfter(to) }
-
-        val collectionDays = snapshots.mapNotNull { invoice ->
-            val matchedIncomeDate = incomeTransactions
-                .filter { txn -> txn.description.orEmpty().contains(invoice.customerName, ignoreCase = true) }
-                .map { it.date }
-                .filter { !it.isBefore(invoice.dueDate) }
-                .minOrNull()
-            if (matchedIncomeDate == null) {
-                null
-            } else {
-                java.time.temporal.ChronoUnit.DAYS.between(invoice.dueDate, matchedIncomeDate).toBigDecimal()
-            }
-        }
-
-        if (collectionDays.isEmpty()) {
-            return AccountsReceivableResponse(available = false, averageCollectionDays = BigDecimal.ZERO.setScale(2))
-        }
-
-        val avg = collectionDays
-            .reduce(BigDecimal::add)
-            .divide(BigDecimal(collectionDays.size), 2, RoundingMode.HALF_UP)
-
-        return AccountsReceivableResponse(
-            available = true,
-            averageCollectionDays = avg
-        )
-    }
-
     private fun forecastMape(monthlyActuals: List<BigDecimal>): BigDecimal? {
         if (monthlyActuals.size < 3) return null
         val pairs = monthlyActuals
@@ -803,15 +710,6 @@ class ReportService(
             .setScale(2, RoundingMode.HALF_UP)
         return mape
     }
-
-    private data class InvoiceSnapshot(
-        val id: String,
-        val customerName: String,
-        val dueDate: LocalDate,
-        val amount: BigDecimal,
-        val currency: String,
-        val status: String
-    )
 
     private fun buildCsv(headers: List<String>, rows: List<List<Any?>>): String =
         (listOf(headers) + rows)
