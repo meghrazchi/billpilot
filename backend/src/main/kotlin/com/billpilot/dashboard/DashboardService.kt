@@ -7,17 +7,15 @@ import com.billpilot.recurringpayments.InvoiceTemplate
 import com.billpilot.recurringpayments.RecurringRule
 import com.billpilot.recurringpayments.RecurringRuleRepository
 import com.billpilot.recurringpayments.RecurringTargetType
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.Transaction
 import com.billpilot.transactions.TransactionRepository
 import com.billpilot.transactions.TransactionRequest
 import com.billpilot.transactions.TransactionType
-import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -33,11 +31,11 @@ class DashboardService(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
-    private val membershipRepository: WorkspaceMembershipRepository,
+    private val workspaceAccessService: WorkspaceAccessService,
     private val objectMapper: ObjectMapper
 ) {
     fun summary(jwt: Jwt, workspaceId: UUID, month: YearMonth): DashboardSummaryResponse {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val monthStart = month.atDay(1)
         val monthEnd = month.atEndOfMonth()
         val previousMonth = month.minusMonths(1)
@@ -104,10 +102,6 @@ class DashboardService(
             )
         )
     }
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
 
     private fun Transaction.toRecentTransaction(): DashboardTransactionResponse =
         DashboardTransactionResponse(

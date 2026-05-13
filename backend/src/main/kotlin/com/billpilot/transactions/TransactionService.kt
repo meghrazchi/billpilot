@@ -5,7 +5,7 @@ import com.billpilot.accounts.AccountRepository
 import com.billpilot.categories.Category
 import com.billpilot.categories.CategoryRepository
 import com.billpilot.categories.CategoryType
-import com.billpilot.workspaces.WorkspaceMembershipRepository
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import jakarta.persistence.criteria.JoinType
@@ -31,11 +31,11 @@ class TransactionService(
     private val transactionLedgerService: TransactionLedgerService,
     private val categoryRepository: CategoryRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val membershipRepository: WorkspaceMembershipRepository
+    private val workspaceAccessService: WorkspaceAccessService
 ) {
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID, query: TransactionQuery): TransactionPageResponse {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val page = query.page.coerceAtLeast(0)
         val size = query.size.coerceIn(1, 100)
         val sort = if (query.sort == "amount") {
@@ -126,13 +126,13 @@ class TransactionService(
 
     @Transactional(readOnly = true)
     fun detail(jwt: Jwt, workspaceId: UUID, transactionId: UUID): TransactionResponse {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         return requireTransaction(workspaceId, transactionId).toResponse()
     }
 
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: TransactionRequest): TransactionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         return createInternal(workspaceId, jwt.subject, request)
     }
 
@@ -180,7 +180,7 @@ class TransactionService(
 
     @Transactional
     fun update(jwt: Jwt, workspaceId: UUID, transactionId: UUID, request: TransactionRequest): TransactionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
         transactionLedgerService.reverse(transaction)
         val account = requireAccount(workspaceId, request.accountId, "Account is required")
@@ -217,7 +217,7 @@ class TransactionService(
 
     @Transactional
     fun delete(jwt: Jwt, workspaceId: UUID, transactionId: UUID) {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
         transactionLedgerService.reverse(transaction)
         transactionRepository.delete(transaction)
@@ -225,7 +225,7 @@ class TransactionService(
 
     @Transactional
     fun bulkUpdate(jwt: Jwt, workspaceId: UUID, request: BulkUpdateTransactionsRequest): BulkActionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
         val category = request.categoryId?.let {
             categoryRepository.findByIdAndWorkspaceId(it, workspaceId)
@@ -248,7 +248,7 @@ class TransactionService(
 
     @Transactional
     fun bulkDelete(jwt: Jwt, workspaceId: UUID, request: BulkDeleteTransactionsRequest): BulkActionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
         transactions.forEach { transaction ->
             transactionLedgerService.reverse(transaction)
@@ -307,25 +307,6 @@ class TransactionService(
     private fun requireTransaction(workspaceId: UUID, transactionId: UUID): Transaction =
         transactionRepository.findByIdAndWorkspaceId(transactionId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found")
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
-
-    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
-        val membership = requireMembership(jwt, workspaceId)
-        if (membership.role.rank < role.rank) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
-        }
-    }
-
-    private val WorkspaceRole.rank: Int
-        get() = when (this) {
-            WorkspaceRole.OWNER -> 4
-            WorkspaceRole.ADMIN -> 3
-            WorkspaceRole.MEMBER -> 2
-            WorkspaceRole.VIEWER -> 1
-        }
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
     private fun BigDecimal.positive(): BigDecimal =

@@ -1,11 +1,11 @@
 package com.billpilot.receipts
 
 import com.billpilot.categories.CategoryRepository
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRequest
 import com.billpilot.transactions.TransactionResponse
 import com.billpilot.transactions.TransactionService
 import com.billpilot.transactions.TransactionType
-import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -35,7 +35,7 @@ import java.util.UUID
 @Service
 class ReceiptService(
     private val workspaceRepository: WorkspaceRepository,
-    private val membershipRepository: WorkspaceMembershipRepository,
+    private val workspaceAccessService: WorkspaceAccessService,
     private val attachmentRepository: AttachmentRepository,
     private val extractionRepository: ReceiptExtractionRepository,
     private val categoryRepository: CategoryRepository,
@@ -52,7 +52,7 @@ class ReceiptService(
 
     @Transactional
     fun upload(jwt: Jwt, workspaceId: UUID, file: MultipartFile): AttachmentResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         if (file.isEmpty) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Uploaded file is empty")
         }
@@ -88,7 +88,7 @@ class ReceiptService(
 
     @Transactional
     fun extract(jwt: Jwt, workspaceId: UUID, request: CreateReceiptExtractionRequest): ReceiptExtractionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val attachmentId = request.attachmentId ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "attachmentId is required")
         val attachment = attachmentRepository.findByIdAndWorkspaceId(attachmentId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found")
@@ -126,7 +126,7 @@ class ReceiptService(
 
     @Transactional(readOnly = true)
     fun getExtraction(jwt: Jwt, workspaceId: UUID, extractionId: UUID): ReceiptExtractionResponse {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val extraction = extractionRepository.findByIdAndWorkspaceId(extractionId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Receipt extraction not found")
         return extraction.toResponse(objectMapper)
@@ -139,7 +139,7 @@ class ReceiptService(
         extractionId: UUID,
         request: ConfirmReceiptTransactionRequest
     ): TransactionResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val extraction = extractionRepository.findByIdAndWorkspaceId(extractionId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Receipt extraction not found")
         if (extraction.status == ReceiptExtractionStatus.CONFIRMED) {
@@ -185,20 +185,6 @@ class ReceiptService(
             throw ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment file does not exist")
         }
         return resource to attachment.contentType
-    }
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) {
-        if (!membershipRepository.existsByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden")
-        }
-    }
-
-    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
-        val membership = membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden")
-        if (membership.role.ordinal > role.ordinal) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden")
-        }
     }
 
     private fun Attachment.toResponse(): AttachmentResponse =

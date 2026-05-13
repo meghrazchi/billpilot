@@ -2,6 +2,7 @@ package com.billpilot.workspaces
 
 import com.billpilot.shared.email.EmailService
 import com.billpilot.shared.security.emailClaim
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
@@ -16,6 +17,7 @@ class WorkspaceService(
     private val membershipRepository: WorkspaceMembershipRepository,
     private val invitationRepository: WorkspaceInvitationRepository,
     private val emailService: EmailService,
+    private val workspaceAccessService: WorkspaceAccessService,
     @Value("\${app.frontend-base-url}") private val frontendBaseUrl: String
 ) {
     @Transactional(readOnly = true)
@@ -165,15 +167,10 @@ class WorkspaceService(
     }
 
     private fun requireMembership(subject: String, workspaceId: UUID): WorkspaceMembership =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
+        workspaceAccessService.requireMembership(workspaceId, subject)
 
     private fun requireAtLeast(subject: String, workspaceId: UUID, role: WorkspaceRole): WorkspaceMembership {
-        val membership = requireMembership(subject, workspaceId)
-        if (membership.role.rank < role.rank) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
-        }
-        return membership
+        return workspaceAccessService.requireAtLeast(workspaceId, subject, role)
     }
 
     private fun Jwt.email(): String =
@@ -190,14 +187,6 @@ class WorkspaceService(
         }
         return email
     }
-
-    private val WorkspaceRole.rank: Int
-        get() = when (this) {
-            WorkspaceRole.OWNER -> 4
-            WorkspaceRole.ADMIN -> 3
-            WorkspaceRole.MEMBER -> 2
-            WorkspaceRole.VIEWER -> 1
-        }
 
     private fun WorkspaceMembership.toSummary(): WorkspaceSummaryResponse =
         WorkspaceSummaryResponse(

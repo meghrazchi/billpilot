@@ -2,10 +2,10 @@ package com.billpilot.categories
 
 import com.billpilot.accounts.AccountRepository
 import com.billpilot.budgets.BudgetRepository
-import com.billpilot.workspaces.Workspace
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRepository
 import com.billpilot.transactions.TransactionType
-import com.billpilot.workspaces.WorkspaceMembershipRepository
+import com.billpilot.workspaces.Workspace
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import org.springframework.dao.DataIntegrityViolationException
@@ -27,11 +27,11 @@ class CategoryService(
     private val budgetRepository: BudgetRepository,
     private val accountRepository: AccountRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val membershipRepository: WorkspaceMembershipRepository
+    private val workspaceAccessService: WorkspaceAccessService
 ) {
     @Transactional
     fun list(jwt: Jwt, workspaceId: UUID, type: CategoryType?, includeArchived: Boolean): List<CategoryResponse> {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         seedDefaults(workspace)
@@ -46,7 +46,7 @@ class CategoryService(
 
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: CreateCategoryRequest): CategoryResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         seedDefaults(workspace)
@@ -67,7 +67,7 @@ class CategoryService(
 
     @Transactional
     fun update(jwt: Jwt, workspaceId: UUID, categoryId: UUID, request: UpdateCategoryRequest): CategoryResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val category = requireCategory(workspaceId, categoryId)
         val name = request.name.trimRequired("Category name is required")
         if (!category.name.equals(name, ignoreCase = true) || category.type != request.type) {
@@ -86,7 +86,7 @@ class CategoryService(
 
     @Transactional
     fun archive(jwt: Jwt, workspaceId: UUID, categoryId: UUID): CategoryResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val category = requireCategory(workspaceId, categoryId)
         category.isArchived = true
         category.updatedAt = Instant.now()
@@ -95,14 +95,14 @@ class CategoryService(
 
     @Transactional(readOnly = true)
     fun picker(jwt: Jwt, workspaceId: UUID, type: CategoryType): List<CategoryResponse> {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         return categoryRepository.findByWorkspaceIdAndTypeAndIsArchivedFalseOrderByNameAsc(workspaceId, type)
             .map { it.toResponse() }
     }
 
     @Transactional(readOnly = true)
     fun insights(jwt: Jwt, workspaceId: UUID, month: YearMonth, months: Int): CategoryInsightsResponse {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         seedDefaults(workspace)
@@ -201,28 +201,9 @@ class CategoryService(
             throw ResponseStatusException(HttpStatus.CONFLICT, "Category already exists for this type", exception)
         }
 
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
-
-    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
-        val membership = requireMembership(jwt, workspaceId)
-        if (membership.role.rank < role.rank) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
-        }
-    }
-
     private fun requireCategory(workspaceId: UUID, categoryId: UUID): Category =
         categoryRepository.findByIdAndWorkspaceId(categoryId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found")
-
-    private val WorkspaceRole.rank: Int
-        get() = when (this) {
-            WorkspaceRole.OWNER -> 4
-            WorkspaceRole.ADMIN -> 3
-            WorkspaceRole.MEMBER -> 2
-            WorkspaceRole.VIEWER -> 1
-        }
 
     private fun String.trimRequired(message: String): String =
         trim().takeIf { it.isNotBlank() } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)

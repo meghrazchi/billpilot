@@ -1,8 +1,8 @@
 package com.billpilot.recurringpayments
 
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRequest
 import com.billpilot.transactions.TransactionService
-import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -23,7 +23,7 @@ class RecurringService(
     private val ruleRepository: RecurringRuleRepository,
     private val runRepository: RecurringRuleRunRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val membershipRepository: WorkspaceMembershipRepository,
+    private val workspaceAccessService: WorkspaceAccessService,
     private val transactionService: TransactionService,
     private val objectMapper: ObjectMapper
 ) {
@@ -31,20 +31,20 @@ class RecurringService(
 
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID): List<RecurringRuleResponse> {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         return ruleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId).map { it.toResponse() }
     }
 
     @Transactional(readOnly = true)
     fun listRuns(jwt: Jwt, workspaceId: UUID, limit: Int): List<WorkspaceRecurringRunResponse> {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         val page = PageRequest.of(0, limit.coerceIn(1, 100))
         return runRepository.findByWorkspaceIdOrderByRunAtDesc(workspaceId, page).map { it.toWorkspaceResponse() }
     }
 
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: RecurringRuleRequest): RecurringRuleResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         validateDates(request.startDate, request.endDate)
@@ -69,7 +69,7 @@ class RecurringService(
 
     @Transactional
     fun update(jwt: Jwt, workspaceId: UUID, ruleId: UUID, request: RecurringRuleRequest): RecurringRuleResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         validateDates(request.startDate, request.endDate)
         rule.name = request.name.trimRequired("Rule name is required")
@@ -85,7 +85,7 @@ class RecurringService(
 
     @Transactional
     fun pause(jwt: Jwt, workspaceId: UUID, ruleId: UUID): RecurringRuleResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         rule.isPaused = true
         rule.updatedAt = Instant.now()
@@ -94,7 +94,7 @@ class RecurringService(
 
     @Transactional
     fun resume(jwt: Jwt, workspaceId: UUID, ruleId: UUID): RecurringRuleResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         rule.isPaused = false
         rule.updatedAt = Instant.now()
@@ -103,7 +103,7 @@ class RecurringService(
 
     @Transactional
     fun runNow(jwt: Jwt, workspaceId: UUID, ruleId: UUID): RecurringRuleResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         runRule(rule, manual = true)
         return rule.toResponse()
@@ -111,7 +111,7 @@ class RecurringService(
 
     @Transactional
     fun delete(jwt: Jwt, workspaceId: UUID, ruleId: UUID) {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         ruleRepository.delete(rule)
     }
@@ -207,25 +207,6 @@ class RecurringService(
     private fun requireRule(workspaceId: UUID, ruleId: UUID): RecurringRule =
         ruleRepository.findByIdAndWorkspaceId(ruleId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Recurring rule not found")
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
-
-    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
-        val membership = requireMembership(jwt, workspaceId)
-        if (membership.role.rank < role.rank) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
-        }
-    }
-
-    private val WorkspaceRole.rank: Int
-        get() = when (this) {
-            WorkspaceRole.OWNER -> 4
-            WorkspaceRole.ADMIN -> 3
-            WorkspaceRole.MEMBER -> 2
-            WorkspaceRole.VIEWER -> 1
-        }
 
     private fun String.trimRequired(message: String): String =
         trim().takeIf { it.isNotBlank() } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)

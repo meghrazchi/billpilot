@@ -3,9 +3,9 @@ package com.billpilot.budgets
 import com.billpilot.categories.Category
 import com.billpilot.categories.CategoryRepository
 import com.billpilot.categories.CategoryType
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRepository
 import com.billpilot.transactions.TransactionType
-import com.billpilot.workspaces.WorkspaceMembershipRepository
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import org.springframework.http.HttpStatus
@@ -26,11 +26,11 @@ class BudgetService(
     private val categoryRepository: CategoryRepository,
     private val transactionRepository: TransactionRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val membershipRepository: WorkspaceMembershipRepository
+    private val workspaceAccessService: WorkspaceAccessService
 ) {
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID, month: Int, year: Int): List<BudgetResponse> {
-        requireMembership(jwt, workspaceId)
+        workspaceAccessService.requireMembership(jwt, workspaceId)
         validateMonthYear(month, year)
         return budgetRepository.findByWorkspaceIdAndYearAndMonthOrderByCategoryNameAsc(workspaceId, year, month)
             .map { it.toResponse(spentByCategory(workspaceId, month, year)) }
@@ -57,7 +57,7 @@ class BudgetService(
 
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: BudgetRequest): BudgetResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         validateMonthYear(request.month, request.year)
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
@@ -82,7 +82,7 @@ class BudgetService(
 
     @Transactional
     fun update(jwt: Jwt, workspaceId: UUID, budgetId: UUID, request: BudgetRequest): BudgetResponse {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         validateMonthYear(request.month, request.year)
         val budget = budgetRepository.findByIdAndWorkspaceId(budgetId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Budget not found")
@@ -102,7 +102,7 @@ class BudgetService(
 
     @Transactional
     fun copyTemplate(jwt: Jwt, workspaceId: UUID, request: BudgetTemplateRequest): List<BudgetResponse> {
-        requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         validateMonthYear(request.sourceMonth, request.sourceYear)
         validateMonthYear(request.targetMonth, request.targetYear)
         val workspace = workspaceRepository.findById(workspaceId)
@@ -154,25 +154,6 @@ class BudgetService(
         }
         return category
     }
-
-    private fun requireMembership(jwt: Jwt, workspaceId: UUID) =
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
-
-    private fun requireAtLeast(jwt: Jwt, workspaceId: UUID, role: WorkspaceRole) {
-        val membership = requireMembership(jwt, workspaceId)
-        if (membership.role.rank < role.rank) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Your workspace role does not allow this action")
-        }
-    }
-
-    private val WorkspaceRole.rank: Int
-        get() = when (this) {
-            WorkspaceRole.OWNER -> 4
-            WorkspaceRole.ADMIN -> 3
-            WorkspaceRole.MEMBER -> 2
-            WorkspaceRole.VIEWER -> 1
-        }
 
     private fun validateMonthYear(month: Int, year: Int) {
         if (month !in 1..12 || year !in 2000..2100) {

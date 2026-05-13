@@ -1,19 +1,17 @@
 package com.billpilot.reports
 
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.Transaction
 import com.billpilot.transactions.TransactionRepository
-import com.billpilot.workspaces.WorkspaceMembershipRepository
-import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
-import org.springframework.web.server.ResponseStatusException
 import java.time.LocalDate
 import java.util.UUID
 
 @Service
 class ReportTransactionScopeService(
     private val transactionRepository: TransactionRepository,
-    private val membershipRepository: WorkspaceMembershipRepository
+    private val workspaceAccessService: WorkspaceAccessService
 ) {
     fun scopedTransactions(
         jwt: Jwt,
@@ -37,7 +35,6 @@ class ReportTransactionScopeService(
     }
 
     fun requireMembership(jwt: Jwt, workspaceId: UUID) {
-        membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace")
+        workspaceAccessService.requireMembership(jwt, workspaceId)
     }
 }
