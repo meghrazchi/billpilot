@@ -1,23 +1,19 @@
 package com.billpilot.reports
 
-import com.billpilot.transactions.Transaction
-import com.billpilot.transactions.TransactionType
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @Service
 @Transactional(readOnly = true)
 class ReportService(
-    private val reportAnalyticsService: ReportAnalyticsService,
+    private val reportSummaryService: ReportSummaryService,
     private val reportTransactionScopeService: ReportTransactionScopeService,
     private val reportReceivablesService: ReportReceivablesService,
     private val reportInsightsService: ReportInsightsService
@@ -31,34 +27,8 @@ class ReportService(
         categoryId: UUID?,
         currency: String?,
         member: String?
-    ): List<MonthlyIncomeExpenseResponse> {
-        val transactions = reportTransactionScopeService.scopedTransactions(
-            jwt,
-            workspaceId,
-            from,
-            to,
-            accountId,
-            categoryId,
-            currency,
-            member
-        )
-        val start = YearMonth.from(from)
-        val end = YearMonth.from(to)
-        return generateSequence(start) { it.plusMonths(1) }
-            .takeWhile { !it.isAfter(end) }
-            .map { month ->
-                val monthly = transactions.filter { YearMonth.from(it.date) == month }
-                val income = monthly.sumByType(TransactionType.INCOME)
-                val expenses = monthly.sumByType(TransactionType.EXPENSE)
-                MonthlyIncomeExpenseResponse(
-                    month = month.toString(),
-                    income = income,
-                    expenses = expenses,
-                    net = income.subtract(expenses).money()
-                )
-            }
-            .toList()
-    }
+    ): List<MonthlyIncomeExpenseResponse> =
+        reportSummaryService.incomeExpense(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
 
     fun spendingByCategory(
         jwt: Jwt,
@@ -69,32 +39,8 @@ class ReportService(
         categoryId: UUID?,
         currency: String?,
         member: String?
-    ): List<SpendingByCategoryResponse> {
-        val expenses = reportTransactionScopeService.scopedTransactions(
-            jwt,
-            workspaceId,
-            from,
-            to,
-            accountId,
-            categoryId,
-            currency,
-            member
-        )
-            .filter { it.type == TransactionType.EXPENSE && it.category != null }
-        val total = expenses.sumOf { it.amount }.money()
-        return expenses
-            .groupBy { it.category!! }
-            .map { (category, transactions) ->
-                val amount = transactions.sumOf { it.amount }.money()
-                SpendingByCategoryResponse(
-                    categoryId = category.id.toString(),
-                    categoryName = category.name,
-                    amount = amount,
-                    percent = if (total > BigDecimal.ZERO) amount.multiply(BigDecimal(100)).divide(total, 0, RoundingMode.HALF_UP).toInt() else 0
-                )
-            }
-            .sortedByDescending { it.amount }
-    }
+    ): List<SpendingByCategoryResponse> =
+        reportSummaryService.spendingByCategory(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
 
     fun cashFlow(
         jwt: Jwt,
@@ -106,28 +52,7 @@ class ReportService(
         currency: String?,
         member: String?
     ): List<CashFlowResponse> =
-        reportTransactionScopeService.scopedTransactions(
-            jwt,
-            workspaceId,
-            from,
-            to,
-            accountId,
-            categoryId,
-            currency,
-            member
-        )
-            .groupBy { it.date }
-            .toSortedMap()
-            .map { (date, transactions) ->
-                val inflow = transactions.sumByType(TransactionType.INCOME)
-                val outflow = transactions.sumByType(TransactionType.EXPENSE)
-                CashFlowResponse(
-                    date = date.toString(),
-                    inflow = inflow,
-                    outflow = outflow,
-                    net = inflow.subtract(outflow).money()
-                )
-            }
+        reportSummaryService.cashFlow(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
 
     fun topCustomers(
         jwt: Jwt,
@@ -138,32 +63,8 @@ class ReportService(
         categoryId: UUID?,
         currency: String?,
         member: String?
-    ): List<TopCustomerResponse> {
-        val transactions = reportTransactionScopeService.scopedTransactions(
-            jwt,
-            workspaceId,
-            from,
-            to,
-            accountId,
-            categoryId,
-            currency,
-            member
-        )
-        val income = transactions.filter { it.type == TransactionType.INCOME }
-        return income
-            .groupBy { reportAnalyticsService.merchantKey(it) }
-            .map { (customerName, txns) ->
-                val revenue = txns.sumOf { it.amount }.money()
-                TopCustomerResponse(
-                    customerId = customerName.lowercase().replace(Regex("[^a-z0-9]+"), "-"),
-                    customerName = customerName,
-                    revenue = revenue,
-                    paidAmount = revenue
-                )
-            }
-            .sortedByDescending { it.revenue }
-            .take(20)
-    }
+    ): List<TopCustomerResponse> =
+        reportSummaryService.topCustomers(jwt, workspaceId, from, to, accountId, categoryId, currency, member)
 
     fun unpaidInvoices(
         jwt: Jwt,
@@ -272,11 +173,6 @@ class ReportService(
 
         return blocks.joinToString("\n")
     }
-
-    private fun List<Transaction>.sumByType(type: TransactionType): BigDecimal =
-        filter { it.type == type }.sumOf { it.amount }.money()
-
-    private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 
     private fun buildCsv(headers: List<String>, rows: List<List<Any?>>): String =
         (listOf(headers) + rows)
