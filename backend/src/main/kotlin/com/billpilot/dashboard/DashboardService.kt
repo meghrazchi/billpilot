@@ -3,6 +3,8 @@ package com.billpilot.dashboard
 import com.billpilot.accounts.AccountRepository
 import com.billpilot.accounts.AccountEntryRepository
 import com.billpilot.budgets.BudgetRepository
+import com.billpilot.invoices.InvoiceService
+import com.billpilot.invoices.InvoiceStatus
 import com.billpilot.recurringpayments.InvoiceTemplate
 import com.billpilot.recurringpayments.RecurringRule
 import com.billpilot.recurringpayments.RecurringRuleRepository
@@ -31,6 +33,7 @@ class DashboardService(
     private val budgetRepository: BudgetRepository,
     private val transactionRepository: TransactionRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
+    private val invoiceService: InvoiceService,
     private val workspaceAccessService: WorkspaceAccessService,
     private val objectMapper: ObjectMapper
 ) {
@@ -60,6 +63,23 @@ class DashboardService(
         val upcomingBills = recurringRuleRepository.findByWorkspaceIdOrderByNextRunAtAsc(workspaceId)
             .filter { !it.isPaused && it.nextRunAt in LocalDate.now()..LocalDate.now().plusDays(14) }
             .map { it.toBill() }
+        val unpaidInvoices = invoiceService.listUnpaidForReporting(
+            workspaceId = workspaceId,
+            from = monthStart.minusYears(10),
+            to = monthEnd.plusYears(10),
+            currency = null,
+            member = null
+        )
+        val overdueInvoices = unpaidInvoices.filter { it.status == InvoiceStatus.OVERDUE }
+        val outstandingInvoiceTotal = unpaidInvoices
+            .sumOf { it.totalAmount.subtract(it.paidAmount).max(BigDecimal.ZERO) }
+            .money()
+        val invoiceMessage = when {
+            overdueInvoices.isNotEmpty() -> "${overdueInvoices.size} overdue invoice(s) require follow-up."
+            unpaidInvoices.isNotEmpty() -> "${unpaidInvoices.size} open invoice(s) are currently tracked."
+            else -> "No open invoices."
+        }
+        val invoiceTone = if (overdueInvoices.isNotEmpty()) "warning" else "neutral"
 
         return DashboardSummaryResponse(
             month = month.toString(),
@@ -74,7 +94,7 @@ class DashboardService(
             previousMonthExpense = previousMonthExpense,
             monthIncomeTrend = trend(monthIncome, previousMonthIncome),
             monthExpenseTrend = trend(monthExpense, previousMonthExpense),
-            outstandingInvoiceTotal = BigDecimal.ZERO.setScale(2),
+            outstandingInvoiceTotal = outstandingInvoiceTotal,
             upcomingRecurringTotal = upcomingBills.sumOf { it.amount }.money(),
             recentTransactions = transactions
                 .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.createdAt })
@@ -96,8 +116,8 @@ class DashboardService(
             notifications = listOf(
                 DashboardNotificationResponse(
                     title = "Invoices",
-                    message = "Invoice reporting is ready to connect when the invoice module is implemented.",
-                    tone = "neutral"
+                    message = invoiceMessage,
+                    tone = invoiceTone
                 )
             )
         )

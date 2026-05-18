@@ -1,5 +1,7 @@
 package com.billpilot.recurringpayments
 
+import com.billpilot.invoices.CreateInvoiceFromTemplateRequest
+import com.billpilot.invoices.InvoiceService
 import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRequest
 import com.billpilot.transactions.TransactionService
@@ -25,6 +27,7 @@ class RecurringService(
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceAccessService: WorkspaceAccessService,
     private val transactionService: TransactionService,
+    private val invoiceService: InvoiceService,
     private val objectMapper: ObjectMapper
 ) {
     private val logger = LoggerFactory.getLogger(RecurringService::class.java)
@@ -141,15 +144,11 @@ class RecurringService(
         try {
             val targetId = when (rule.targetType) {
                 RecurringTargetType.TRANSACTION -> generateTransaction(rule)
-                RecurringTargetType.INVOICE -> null
+                RecurringTargetType.INVOICE -> generateInvoice(rule)
             }
-            val message = if (rule.targetType == RecurringTargetType.INVOICE) {
-                "Invoice module is not implemented yet; template retained for future generation"
-            } else {
-                "Generated ${rule.targetType.name.lowercase()}"
-            }
+            val message = "Generated ${rule.targetType.name.lowercase()}"
             rule.lastError = null
-            createRun(rule, if (targetId == null && rule.targetType == RecurringTargetType.INVOICE) RecurringRunStatus.SKIPPED else RecurringRunStatus.SUCCESS, targetId, message)
+            createRun(rule, RecurringRunStatus.SUCCESS, targetId, message)
             rule.nextRunAt = nextDate(rule.nextRunAt, rule.frequency)
             rule.updatedAt = Instant.now()
         } catch (exception: Exception) {
@@ -166,6 +165,20 @@ class RecurringService(
             rule.workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
             "recurring-rule:${rule.id}",
             request
+        ).id
+    }
+
+    private fun generateInvoice(rule: RecurringRule): UUID {
+        val template = objectMapper.readValue(rule.templateData, InvoiceTemplate::class.java)
+        return invoiceService.createFromRecurringTemplate(
+            workspaceId = rule.workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
+            createdBy = "recurring-rule:${rule.id}",
+            request = CreateInvoiceFromTemplateRequest(
+                template = template,
+                issueDate = rule.nextRunAt,
+                dueDate = rule.nextRunAt,
+                recurringRuleId = rule.id
+            )
         ).id
     }
 
