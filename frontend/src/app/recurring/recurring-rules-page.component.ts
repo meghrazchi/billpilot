@@ -17,6 +17,7 @@ import { RecurringRuleDialogComponent } from './recurring-rule-dialog.component'
 import { RecurringService } from './recurring.service';
 import { I18nService } from '../i18n/i18n.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
+import { formatCurrency } from '../shared/utils/currency.utils';
 
 type RuleStatusFilter = '' | 'ACTIVE' | 'PAUSED';
 
@@ -1360,11 +1361,7 @@ export class RecurringRulesPageComponent {
 
   private formatMoney(amount: number, currency: string): string {
     if (!Number.isFinite(amount)) return '—';
-    try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
-    } catch {
-      return `${currency} ${amount.toFixed(2)}`;
-    }
+    return formatCurrency(amount, currency, 2);
   }
 
   private calendarTonesForMonth(year: number, month: number): Map<number, 'primary' | 'tertiary' | 'neutral'> {

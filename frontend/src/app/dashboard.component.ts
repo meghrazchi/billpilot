@@ -10,6 +10,8 @@ import type { ChartConfiguration, ChartOptions } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { DashboardService } from './dashboard/dashboard.service';
 import { WorkspaceService } from './workspaces/workspace.service';
+import { withHexAlpha } from './shared/utils/color.utils';
+import { formatCurrency, formatCurrencyCompact } from './shared/utils/currency.utils';
 
 function apiErrorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
@@ -918,30 +920,12 @@ export class DashboardComponent {
 
   private formatMoney(value: number): string {
     const currency = this.dashboardCurrency();
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency,
-        maximumFractionDigits: 0
-      }).format(value);
-    } catch {
-      return `${currency} ${Math.round(value)}`;
-    }
+    return formatCurrency(value, currency);
   }
 
   private formatMoneyCompact(value: number): string {
     const currency = this.dashboardCurrency();
-    const abs = Math.abs(value);
-    const fractionDigits = abs < 100 ? 2 : 0;
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency,
-        maximumFractionDigits: fractionDigits
-      }).format(value);
-    } catch {
-      return `${currency} ${value.toFixed(fractionDigits)}`;
-    }
+    return formatCurrencyCompact(value, currency);
   }
 
   txIcon(transaction: { type: 'INCOME' | 'EXPENSE' | 'TRANSFER'; categoryIcon: string | null; categoryIsDefault: boolean | null }): string {
@@ -955,8 +939,7 @@ export class DashboardComponent {
   }
 
   txIconBg(transaction: { categoryColor: string | null }): string {
-    const base = transaction.categoryColor ?? '#003366';
-    return `${base}1f`;
+    return withHexAlpha(transaction.categoryColor);
   }
 
   txIconFg(transaction: { categoryColor: string | null }): string {
@@ -964,8 +947,7 @@ export class DashboardComponent {
   }
 
   txCategoryBg(transaction: { categoryColor: string | null }): string {
-    const base = transaction.categoryColor ?? '#003366';
-    return `${base}1f`;
+    return withHexAlpha(transaction.categoryColor);
   }
 
   txCategoryFg(transaction: { categoryColor: string | null }): string {

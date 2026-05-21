@@ -10,6 +10,7 @@ import { BaseChartDirective } from 'ng2-charts';
 import { AccountFormDialogComponent, AccountFormDialogResult } from './account-form-dialog.component';
 import { AccountService } from './account.service';
 import { TransferDialogComponent } from './transfer-dialog.component';
+import { formatCurrency, formatCurrencyCompact } from '../shared/utils/currency.utils';
 
 @Component({
   selector: 'app-account-detail',
@@ -263,22 +264,12 @@ export class AccountDetailComponent {
 
   private formatMoney(value: number): string {
     const currency = this.accountQuery.data()?.currency ?? 'USD';
-    try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);
-    } catch {
-      return `${currency} ${Math.round(value)}`;
-    }
+    return formatCurrency(value, currency);
   }
 
   private formatMoneyCompact(value: number): string {
     const currency = this.accountQuery.data()?.currency ?? 'USD';
-    const abs = Math.abs(value);
-    const fractionDigits = abs < 100 ? 2 : 0;
-    try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: fractionDigits }).format(value);
-    } catch {
-      return `${currency} ${value.toFixed(fractionDigits)}`;
-    }
+    return formatCurrencyCompact(value, currency);
   }
 
   openEdit(): void {

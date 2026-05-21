@@ -18,6 +18,8 @@ import { WorkspaceService } from '../workspaces/workspace.service';
 import { Transaction, TransactionFilters, TransactionType } from './transaction.models';
 import { TransactionFormDialogComponent } from './transaction-form-dialog.component';
 import { TransactionService } from './transaction.service';
+import { withHexAlpha } from '../shared/utils/color.utils';
+import { toIsoDate } from '../shared/utils/date.utils';
 
 type DateRangePreset = '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'LAST_MONTH' | 'CUSTOM';
 
@@ -903,7 +905,6 @@ export class TransactionListComponent {
     const endOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
     const startOfLastMonth = new Date(endOfLastMonth.getFullYear(), endOfLastMonth.getMonth(), 1);
 
-    const toIso = (value: Date) => value.toISOString().slice(0, 10);
     const daysAgo = (days: number) => {
       const value = new Date(today);
       value.setDate(value.getDate() - days);
@@ -912,30 +913,30 @@ export class TransactionListComponent {
 
     if (preset === 'CUSTOM') {
       if (!this.dateFrom() && !this.dateTo()) {
-        this.dateFrom.set(toIso(daysAgo(30)));
-        this.dateTo.set(toIso(today));
+        this.dateFrom.set(toIsoDate(daysAgo(30)));
+        this.dateTo.set(toIsoDate(today));
       }
       this.resetPage();
       return;
     }
 
     if (preset === 'THIS_MONTH') {
-      this.dateFrom.set(toIso(startOfMonth));
-      this.dateTo.set(toIso(today));
+      this.dateFrom.set(toIsoDate(startOfMonth));
+      this.dateTo.set(toIsoDate(today));
       this.resetPage();
       return;
     }
 
     if (preset === 'LAST_MONTH') {
-      this.dateFrom.set(toIso(startOfLastMonth));
-      this.dateTo.set(toIso(endOfLastMonth));
+      this.dateFrom.set(toIsoDate(startOfLastMonth));
+      this.dateTo.set(toIsoDate(endOfLastMonth));
       this.resetPage();
       return;
     }
 
     const presetDays = preset === 'LAST_7' ? 7 : preset === 'LAST_90' ? 90 : 30;
-    this.dateFrom.set(toIso(daysAgo(presetDays)));
-    this.dateTo.set(toIso(today));
+    this.dateFrom.set(toIsoDate(daysAgo(presetDays)));
+    this.dateTo.set(toIsoDate(today));
     this.resetPage();
   }
 
@@ -949,8 +950,7 @@ export class TransactionListComponent {
   }
 
   merchantIconBg(transaction: Transaction): string {
-    const base = transaction.categoryColor ?? '#003366';
-    return `${base}1f`;
+    return withHexAlpha(transaction.categoryColor);
   }
 
   merchantIconFg(transaction: Transaction): string {
@@ -958,8 +958,7 @@ export class TransactionListComponent {
   }
 
   categoryPillBg(transaction: Transaction): string {
-    const base = transaction.categoryColor ?? '#003366';
-    return `${base}1f`;
+    return withHexAlpha(transaction.categoryColor);
   }
 
   categoryPillFg(transaction: Transaction): string {

@@ -21,6 +21,7 @@ import { ReportsInvoicesTabComponent } from './tabs/reports-invoices-tab.compone
 import { ReportsOperationsTabComponent } from './tabs/reports-operations-tab.component';
 import { ReportsOverviewTabComponent } from './tabs/reports-overview-tab.component';
 import { ReportsRiskTabComponent } from './tabs/reports-risk-tab.component';
+import { toIsoDate } from '../shared/utils/date.utils';
 
 type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
 const reportsTabStorageBaseKey = 'billpilot.reports.activeTab';
@@ -237,8 +238,8 @@ export class ReportsPageComponent {
 
   private readonly today = new Date();
   readonly rangePreset = signal<RangePreset>('LAST_6_MONTHS');
-  readonly from = signal(this.startOfMonthOffset(-5).toISOString().slice(0, 10));
-  readonly to = signal(this.today.toISOString().slice(0, 10));
+  readonly from = signal(toIsoDate(this.startOfMonthOffset(-5)));
+  readonly to = signal(toIsoDate(this.today));
   readonly accountId = signal('');
   readonly categoryId = signal('');
   readonly currency = signal('');
@@ -360,17 +361,17 @@ export class ReportsPageComponent {
     if (value === 'LAST_30_DAYS') {
       const from = new Date(today);
       from.setDate(from.getDate() - 29);
-      this.from.set(from.toISOString().slice(0, 10));
-      this.to.set(today.toISOString().slice(0, 10));
+      this.from.set(toIsoDate(from));
+      this.to.set(toIsoDate(today));
       return;
     }
     if (value === 'THIS_MONTH') {
-      this.from.set(new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10));
-      this.to.set(today.toISOString().slice(0, 10));
+      this.from.set(toIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)));
+      this.to.set(toIsoDate(today));
       return;
     }
-    this.from.set(this.startOfMonthOffset(-5).toISOString().slice(0, 10));
-    this.to.set(today.toISOString().slice(0, 10));
+    this.from.set(toIsoDate(this.startOfMonthOffset(-5)));
+    this.to.set(toIsoDate(today));
   }
 
   private startOfMonthOffset(monthOffset: number): Date {

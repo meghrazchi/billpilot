@@ -4,6 +4,7 @@ import { MatCardModule } from '@angular/material/card';
 import type { ChartConfiguration, ChartOptions } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { CashFlowPoint, ReportInsights } from '../report.models';
+import { formatCurrency } from '../../shared/utils/currency.utils';
 
 @Component({
   selector: 'app-reports-cashflow-tab',
@@ -136,10 +137,6 @@ export class ReportsCashflowTabComponent {
   }
 
   private formatMoney(value: number): string {
-    try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency: this.currencyCode, maximumFractionDigits: 0 }).format(value);
-    } catch {
-      return `${this.currencyCode} ${Math.round(value)}`;
-    }
+    return formatCurrency(value, this.currencyCode);
   }
 }
