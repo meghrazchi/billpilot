@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -9,11 +9,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
-import { injectQuery } from '@tanstack/angular-query-experimental';
-import { AccountService } from '../accounts/account.service';
-import { WorkspaceService } from '../workspaces/workspace.service';
-import { ReportFilters } from './report.models';
-import { ReportService } from './report.service';
 import { ReportsBudgetsTabComponent } from './tabs/reports-budgets-tab.component';
 import { ReportsCashflowTabComponent } from './tabs/reports-cashflow-tab.component';
 import { ReportsForecastTabComponent } from './tabs/reports-forecast-tab.component';
@@ -21,15 +16,12 @@ import { ReportsInvoicesTabComponent } from './tabs/reports-invoices-tab.compone
 import { ReportsOperationsTabComponent } from './tabs/reports-operations-tab.component';
 import { ReportsOverviewTabComponent } from './tabs/reports-overview-tab.component';
 import { ReportsRiskTabComponent } from './tabs/reports-risk-tab.component';
-import { toIsoDate } from '../shared/utils/date.utils';
-
-type RangePreset = 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
-const reportsTabStorageBaseKey = 'billpilot.reports.activeTab';
-const reportTabKeys = ['overview', 'cashflow', 'budgets', 'invoices', 'risk', 'forecast', 'operations'] as const;
+import { ReportsPageStore } from './reports-page.store';
 
 @Component({
   selector: 'app-reports-page',
   standalone: true,
+  providers: [ReportsPageStore],
   imports: [
     CommonModule,
     FormsModule,
@@ -230,174 +222,31 @@ const reportTabKeys = ['overview', 'cashflow', 'budgets', 'invoices', 'risk', 'f
   `]
 })
 export class ReportsPageComponent {
-  readonly reportService = inject(ReportService);
-  readonly accountService = inject(AccountService);
-  readonly workspaceService = inject(WorkspaceService);
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
+  readonly store = inject(ReportsPageStore);
 
-  private readonly today = new Date();
-  readonly rangePreset = signal<RangePreset>('LAST_6_MONTHS');
-  readonly from = signal(toIsoDate(this.startOfMonthOffset(-5)));
-  readonly to = signal(toIsoDate(this.today));
-  readonly accountId = signal('');
-  readonly categoryId = signal('');
-  readonly currency = signal('');
-  readonly memberSubject = signal('');
-  readonly activeTabIndex = signal(0);
+  readonly accountService = this.store.accountService;
+  readonly activeWorkspaceId = this.store.activeWorkspaceId;
+  readonly rangePreset = this.store.rangePreset;
+  readonly accountId = this.store.accountId;
+  readonly categoryId = this.store.categoryId;
+  readonly spendingQuery = this.store.spendingQuery;
+  readonly currency = this.store.currency;
+  readonly currencyOptions = this.store.currencyOptions;
+  readonly memberSubject = this.store.memberSubject;
+  readonly memberOptions = this.store.memberOptions;
+  readonly from = this.store.from;
+  readonly to = this.store.to;
+  readonly activeTabIndex = this.store.activeTabIndex;
+  readonly incomeExpenseQuery = this.store.incomeExpenseQuery;
+  readonly insightsQuery = this.store.insightsQuery;
+  readonly currencyCode = this.store.currencyCode;
+  readonly cashFlowQuery = this.store.cashFlowQuery;
+  readonly unpaidInvoicesQuery = this.store.unpaidInvoicesQuery;
+  readonly topCustomersQuery = this.store.topCustomersQuery;
 
-  readonly activeWorkspaceId = computed(() => this.workspaceService.activeWorkspace()?.id ?? null);
-  readonly memberOptions = computed(() => this.workspaceService.workspaceDetailQuery.data()?.members ?? []);
-  readonly currencyOptions = computed(() =>
-    Array.from(new Set(this.accountService.accounts().map((account) => account.currency))).sort((a, b) => a.localeCompare(b))
-  );
-  readonly currencyCode = computed(() => this.currency() || this.accountService.accounts()[0]?.currency || 'USD');
+  exportCsv(report: string): void { this.store.exportCsv(report); }
 
-  readonly filters = computed<ReportFilters>(() => ({
-    from: this.from(),
-    to: this.to(),
-    accountId: this.accountId() || undefined,
-    categoryId: this.categoryId() || undefined,
-    currency: this.currency() || undefined,
-    member: this.memberSubject() || undefined
-  }));
+  onTabChange(index: number): void { this.store.onTabChange(index); }
 
-  readonly incomeExpenseQuery = injectQuery(() => ({
-    queryKey: ['report-income-expense', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.incomeExpense(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  readonly spendingQuery = injectQuery(() => ({
-    queryKey: ['report-spending-category', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.spendingByCategory(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  readonly cashFlowQuery = injectQuery(() => ({
-    queryKey: ['report-cash-flow', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.cashFlow(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  readonly unpaidInvoicesQuery = injectQuery(() => ({
-    queryKey: ['report-unpaid-invoices', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.unpaidInvoices(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  readonly topCustomersQuery = injectQuery(() => ({
-    queryKey: ['report-top-customers', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.topCustomers(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  readonly insightsQuery = injectQuery(() => ({
-    queryKey: ['report-insights', this.activeWorkspaceId(), this.filters()],
-    queryFn: () => this.reportService.insights(this.filters()),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
-  }));
-
-  constructor() {
-    effect(() => {
-      const workspaceId = this.activeWorkspaceId();
-      const tabFromUrl = this.route.snapshot.queryParamMap.get('tab');
-      const indexFromUrl = this.tabKeyToIndex(tabFromUrl);
-      if (indexFromUrl !== null) {
-        if (this.activeTabIndex() !== indexFromUrl) {
-          this.activeTabIndex.set(indexFromUrl);
-        }
-        return;
-      }
-
-      const scopedKey = this.tabStorageKey(workspaceId);
-      const stored = localStorage.getItem(scopedKey) ?? localStorage.getItem(reportsTabStorageBaseKey);
-      if (stored == null) {
-        return;
-      }
-      const parsed = Number(stored);
-      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= reportTabKeys.length - 1 && parsed !== this.activeTabIndex()) {
-        this.activeTabIndex.set(parsed);
-        this.syncTabToUrl(parsed);
-      }
-    });
-
-    effect(() => {
-      const workspaceId = this.activeWorkspaceId();
-      const scopedKey = this.tabStorageKey(workspaceId);
-      localStorage.setItem(scopedKey, String(this.activeTabIndex()));
-      localStorage.setItem(reportsTabStorageBaseKey, String(this.activeTabIndex()));
-    });
-  }
-
-  exportCsv(report: string): void {
-    void this.reportService.downloadCsv(report, this.filters());
-  }
-
-  onTabChange(index: number): void {
-    if (!Number.isInteger(index) || index < 0 || index >= reportTabKeys.length) {
-      return;
-    }
-    this.activeTabIndex.set(index);
-    this.syncTabToUrl(index);
-  }
-
-  setPreset(value: RangePreset): void {
-    this.rangePreset.set(value);
-    if (value === 'CUSTOM') return;
-    const today = new Date();
-    if (value === 'LAST_30_DAYS') {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 29);
-      this.from.set(toIsoDate(from));
-      this.to.set(toIsoDate(today));
-      return;
-    }
-    if (value === 'THIS_MONTH') {
-      this.from.set(toIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)));
-      this.to.set(toIsoDate(today));
-      return;
-    }
-    this.from.set(toIsoDate(this.startOfMonthOffset(-5)));
-    this.to.set(toIsoDate(today));
-  }
-
-  private startOfMonthOffset(monthOffset: number): Date {
-    return new Date(this.today.getFullYear(), this.today.getMonth() + monthOffset, 1);
-  }
-
-  private tabStorageKey(workspaceId: string | null): string {
-    return workspaceId ? `${reportsTabStorageBaseKey}.${workspaceId}` : reportsTabStorageBaseKey;
-  }
-
-  private syncTabToUrl(index: number): void {
-    const key = reportTabKeys[index] ?? reportTabKeys[0];
-    if (this.route.snapshot.queryParamMap.get('tab') === key) {
-      return;
-    }
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { tab: key },
-      queryParamsHandling: 'merge',
-      replaceUrl: true
-    });
-  }
-
-  private tabKeyToIndex(tabKey: string | null): number | null {
-    if (!tabKey) return null;
-    const index = reportTabKeys.indexOf(tabKey as (typeof reportTabKeys)[number]);
-    return index >= 0 ? index : null;
-  }
+  setPreset(value: 'LAST_6_MONTHS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM'): void { this.store.setPreset(value); }
 }
