@@ -41,6 +41,7 @@ class ReceiptService(
     private val categoryRepository: CategoryRepository,
     private val transactionService: TransactionService,
     private val openAiClient: OpenAiReceiptExtractionClient,
+    private val receiptImagePreprocessor: ReceiptImagePreprocessor,
     private val objectMapper: ObjectMapper,
     @Value("\${attachments.storage-dir}") storageDir: String
 ) {
@@ -59,23 +60,24 @@ class ReceiptService(
 
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
-        val originalFilename = (file.originalFilename ?: "receipt").take(255)
-        val contentType = (file.contentType ?: "application/octet-stream").take(120)
-        val bytes = file.bytes
+        val sourceFilename = (file.originalFilename ?: "receipt").take(255)
+        val sourceContentType = (file.contentType ?: "application/octet-stream").take(120)
+        val preparedAttachment = receiptImagePreprocessor.normalizeForStorage(file.bytes, sourceContentType, sourceFilename)
+        val originalFilename = preparedAttachment.originalFilename.take(255)
+        val contentType = preparedAttachment.contentType.take(120)
+        val bytes = preparedAttachment.bytes
         val sha256 = bytes.sha256()
         val extension = originalFilename.substringAfterLast('.', "").lowercase().takeIf { it.isNotBlank() } ?: "bin"
         val filename = "${UUID.randomUUID()}.$extension"
         val absolutePath = storageRoot.resolve(filename).normalize()
-        file.inputStream.use { input ->
-            Files.copy(input, absolutePath, StandardCopyOption.REPLACE_EXISTING)
-        }
+        Files.write(absolutePath, bytes)
 
         val attachment = attachmentRepository.save(
             Attachment(
                 workspace = workspace,
                 originalFilename = originalFilename,
                 contentType = contentType,
-                sizeBytes = file.size,
+                sizeBytes = bytes.size.toLong(),
                 sha256 = sha256,
                 accessToken = Base64.getUrlEncoder().withoutPadding().encodeToString(UUID.randomUUID().toString().toByteArray()).take(48),
                 storagePath = absolutePath.toString(),

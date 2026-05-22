@@ -22,6 +22,7 @@ data class CategoryOption(
 class OpenAiReceiptExtractionClient(
     restClientBuilder: RestClient.Builder,
     private val objectMapper: ObjectMapper,
+    private val receiptImagePreprocessor: ReceiptImagePreprocessor,
     @Value("\${openai.api-key}") private val apiKey: String,
     @Value("\${openai.model}") private val model: String,
     @Value("\${openai.vision-detail}") private val visionDetail: String
@@ -34,6 +35,13 @@ class OpenAiReceiptExtractionClient(
     fun extract(fileBytes: ByteArray, contentType: String, categories: List<CategoryOption>): AiReceiptExtraction {
         if (apiKey.isBlank()) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "OPENAI_API_KEY is not configured")
+        }
+        val preparedImage = receiptImagePreprocessor.normalizeForVision(fileBytes, contentType)
+        if (!receiptImagePreprocessor.isVisionSupportedImage(preparedImage.contentType)) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported receipt image format. Use PNG, JPEG, GIF, or WEBP."
+            )
         }
 
         val categoriesJson = objectMapper.writeValueAsString(categories)
@@ -56,8 +64,8 @@ class OpenAiReceiptExtractionClient(
             $categoriesJson
         """.trimIndent()
 
-        val base64 = Base64.getEncoder().encodeToString(fileBytes)
-        val dataUrl = "data:$contentType;base64,$base64"
+        val base64 = Base64.getEncoder().encodeToString(preparedImage.bytes)
+        val dataUrl = "data:${preparedImage.contentType};base64,$base64"
         val request = mapOf(
             "model" to model,
             "temperature" to 0.0,

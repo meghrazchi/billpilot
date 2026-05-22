@@ -60,7 +60,13 @@ import { TransactionType } from '../transactions/transaction.models';
                 <span>Images and PDF files are supported.</span>
               </div>
               <div class="upload-actions">
-                <input #fileInput class="hidden-input" type="file" accept="image/*,.pdf" (change)="onFileSelected($event)" />
+                <input
+                  #fileInput
+                  class="hidden-input"
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.gif,.webp,.heic,.heif,image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif"
+                  (change)="onFileSelected($event)"
+                />
                 <button mat-stroked-button type="button" (click)="fileInput.click()">
                   <mat-icon aria-hidden="true">upload_file</mat-icon>
                   Select File
@@ -427,10 +433,26 @@ export class ReceiptTransactionReviewComponent {
   );
 
   readonly selectedFileName = computed(() => this.selectedFile()?.name ?? '');
+  private readonly supportedReceiptMimeTypes = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+    'image/heic',
+    'image/heif'
+  ]);
+  private readonly supportedReceiptExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif']);
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement | null;
     const file = input?.files?.item(0) ?? null;
+    this.errorMessage.set('');
+    if (file && !this.isSupportedReceiptImage(file)) {
+      this.selectedFile.set(null);
+      this.errorMessage.set('Unsupported file format. Use PNG, JPEG, GIF, WEBP, HEIC, or HEIF.');
+      if (input) input.value = '';
+      return;
+    }
     this.selectedFile.set(file);
   }
 
@@ -517,6 +539,13 @@ export class ReceiptTransactionReviewComponent {
 
   isImage(contentType: string): boolean {
     return contentType.startsWith('image/');
+  }
+
+  private isSupportedReceiptImage(file: File): boolean {
+    const mimeType = file.type.trim().toLowerCase();
+    if (mimeType && this.supportedReceiptMimeTypes.has(mimeType)) return true;
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+    return this.supportedReceiptExtensions.has(extension);
   }
 
   private prefill(result: ReceiptExtractionResponse): void {
