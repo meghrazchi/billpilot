@@ -1,18 +1,18 @@
 # BillPilot Architecture
 
-This document describes runtime components, module boundaries, and core flows.
+This document describes the runtime topology, module boundaries, security model, and core request flows.
 
 Related docs:
 - [README.md](README.md)
 - [INSTALL.md](INSTALL.md)
 - [PERMISSIONS.md](PERMISSIONS.md)
 
-## 1) Runtime topology
+## 1) Runtime Topology
 
 ```mermaid
 flowchart LR
     User[Browser]
-    Frontend[Angular App]
+    Frontend[Angular 19 App]
     Auth0[Auth0]
     API[Spring Boot API]
     DB[(PostgreSQL)]
@@ -21,7 +21,7 @@ flowchart LR
     Storage[(Attachment Storage)]
 
     User --> Frontend
-    Frontend -->|OIDC| Auth0
+    Frontend -->|OIDC login| Auth0
     Frontend -->|JWT + X-Workspace-Id| API
     API --> DB
     API --> Resend
@@ -29,7 +29,9 @@ flowchart LR
     API --> Storage
 ```
 
-## 2) Backend module map
+The browser talks to the Angular app, which handles authentication through Auth0 and calls the API with a JWT plus the selected workspace header. The backend persists domain state in PostgreSQL and integrates with Resend, OpenAI, and attachment storage for invitations and receipt intake.
+
+## 2) Backend Module Map
 
 ```mermaid
 flowchart TB
@@ -56,6 +58,7 @@ flowchart TB
     Security --> Receipts
     Security --> Reports
     Security --> Dashboard
+
     Accounts --> Transactions
     Categories --> Transactions
     Transactions --> Reports
@@ -64,27 +67,49 @@ flowchart TB
     Receipts --> Transactions
 ```
 
-## 3) Frontend module map
+### Backend responsibilities
+
+- `shared.security`: JWT validation, authority mapping, security endpoints
+- `workspaces`: workspace lifecycle, invitations, and membership roles
+- `accounts`: account CRUD, transfers, and balance history
+- `transactions`: transaction CRUD, bulk operations, validation, and ledger updates
+- `categories`: category management and category defaults
+- `budgets`: monthly budgets and summaries
+- `recurringpayments`: recurring rules and execution history
+- `receipts`: attachment upload, image preprocessing, OpenAI extraction, confirmation flow
+- `reports`: reporting views, insights, and CSV export
+- `dashboard`: summary metrics for the main dashboard
+- `health`: health endpoint for readiness checks
+
+## 3) Frontend Module Map
 
 ```mermaid
 flowchart TB
     subgraph Frontend["frontend/src/app"]
       Router[Routes + Guards]
       Auth[Auth0 + Role Guard]
-      Workspaces[Workspaces + Onboarding Guard]
+      Onboarding[Workspace Onboarding Guard]
+      Home[Home]
       Dashboard[Dashboard]
+      Profile[Profile]
+      Workspaces[Workspaces]
       Accounts[Accounts]
       Categories[Categories]
       Transactions[Transactions]
       Budgets[Budgets]
       Recurring[Recurring]
-      Receipts[Receipts Intake]
-      Reports[Reports Container + Tabs]
+      Receipts[Receipt Intake]
+      Reports[Reports]
+      Roles[Role Demo Pages]
+      Unauthorized[Unauthorized]
     end
 
+    Router --> Home
     Router --> Auth
-    Router --> Workspaces
+    Router --> Onboarding
     Router --> Dashboard
+    Router --> Profile
+    Router --> Workspaces
     Router --> Accounts
     Router --> Categories
     Router --> Transactions
@@ -92,16 +117,34 @@ flowchart TB
     Router --> Recurring
     Router --> Receipts
     Router --> Reports
+    Router --> Roles
+    Router --> Unauthorized
 ```
 
-## 4) Security boundary
+### Frontend route groups
 
-- `/health` and `/api/public/**` are open.
-- `/api/**` requires JWT authentication.
-- Workspace resources require `X-Workspace-Id` and backend membership checks.
-- Business actions are mostly authorized at service layer by workspace role (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) and resource ownership.
+- `dashboard`: KPI overview, charts, recent activity, and alerts
+- `profile`: authenticated user profile
+- `workspaces`: workspace selection, creation, and invitation acceptance
+- `accounts`: account list and account detail views
+- `categories`: category settings
+- `transactions`: transaction list, edit page, and receipt intake review
+- `budgets`: budget planning and monthly summaries
+- `recurring`: recurring rules management
+- `reports`: reporting dashboard with tabbed views
+- `viewer`, `member`, `admin`, `owner`: role-specific example pages
 
-## 5) Sequence: auth + workspace guard
+## 4) Security Boundary
+
+- `/health` and `/api/public/**` are public.
+- `/api/**` requires a valid JWT.
+- Workspace-scoped resources require `X-Workspace-Id`.
+- Membership and role checks are enforced in the backend service layer.
+- Roles are mapped from the Auth0 custom claim `https://billpilot.com/roles`.
+
+## 5) Core Request Flows
+
+### Auth and workspace selection
 
 ```mermaid
 sequenceDiagram
@@ -124,7 +167,7 @@ sequenceDiagram
     end
 ```
 
-## 6) Sequence: receipt extraction to transaction
+### Receipt intake to transaction
 
 ```mermaid
 sequenceDiagram
@@ -137,21 +180,21 @@ sequenceDiagram
     U->>F: Upload receipt file
     F->>B: POST /api/receipts/attachments
     B->>S: Store file
-    B-->>F: attachment metadata + token URL
+    B-->>F: Attachment metadata
 
     F->>B: POST /api/receipts/extractions
     B->>S: Load stored file
     B->>O: Structured extraction request
     O-->>B: Extracted fields
-    B-->>F: ReceiptExtractionResponse
+    B-->>F: Receipt extraction response
 
     U->>F: Confirm fields
     F->>B: POST /api/receipts/extractions/{id}/confirm-transaction
-    B->>B: Create transaction + ledger entries
-    B-->>F: TransactionResponse
+    B->>B: Create transaction and ledger entries
+    B-->>F: Transaction response
 ```
 
-## 7) Sequence: reports insights
+### Reporting
 
 ```mermaid
 sequenceDiagram
@@ -160,34 +203,37 @@ sequenceDiagram
     participant B as Reports API
     participant D as PostgreSQL
 
-    U->>F: Change report filters
-    F->>B: GET /api/reports/insights?from&to&accountId&categoryId&currency&member
-    B->>D: Query transactions/budgets/recurring/workspace data
-    B->>B: Compute KPI, variance, risk, forecast metrics
-    B-->>F: ReportInsightsResponse
-    F-->>U: Render charts/tables
+    U->>F: Change filters
+    F->>B: GET /api/reports/insights
+    B->>D: Query workspace data
+    B->>B: Compute KPI, variance, risk, and forecast metrics
+    B-->>F: Report response
+    F-->>U: Render charts and tables
 ```
 
-## 8) Deployment view
+## 6) Deployment View
 
 ```mermaid
 flowchart LR
     User[Browser]
     Static[Static Host / CDN]
-    Gateway[Reverse Proxy]
-    API[Spring Boot]
+    Proxy[Reverse Proxy]
+    API[Spring Boot API]
     PG[(PostgreSQL)]
     External[Auth0 + Resend + OpenAI]
 
     User --> Static
-    User --> Gateway
-    Gateway --> API
+    User --> Proxy
+    Proxy --> API
     API --> PG
     API --> External
 ```
 
-## 9) Notes
+## 7) Operational Notes
 
-- Backend CORS allows `http://localhost:4200`, `http://127.0.0.1:4200`, and `http://127.0.0.1:4201`.
-- Frontend local API access is expected through proxy (`/api` -> `http://localhost:8080`).
-- Report export endpoint is `GET /api/reports/export.csv` with `report` query param.
+- Backend CORS allows local frontend origins used during development.
+- The Angular dev server proxies `/api` to `http://localhost:8080`.
+- Flyway applies schema changes on startup.
+- Receipt extraction requires `OPENAI_API_KEY`.
+- Invitation email delivery is skipped when `RESEND_API_KEY` is not configured.
+- Production should prefer `JPA_DDL_AUTO=validate` and managed Postgres.
