@@ -1,91 +1,104 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Account, TransferRequest } from './account.models';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { MoneyPipe } from '../shared/format';
+import { FormDialog } from '../shared/form-dialog';
+import { DialogActionsComponent } from '../shared/ui/dialog-actions.component';
+import { Account } from './account.models';
+import { AccountService } from './account.service';
 
 export interface TransferDialogData {
-  accounts: Account[];
   sourceAccountId?: string;
 }
 
 @Component({
   selector: 'app-transfer-dialog',
-  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    DialogActionsComponent, FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MoneyPipe,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Transfer money</h2>
-    <mat-dialog-content class="dialog-content">
-      <mat-form-field appearance="outline">
-        <mat-label>From</mat-label>
-        <mat-select [(ngModel)]="sourceAccountId">
-          @for (account of data.accounts; track account.id) {
-            <mat-option [value]="account.id">{{ account.name }} · {{ account.currency }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>To</mat-label>
-        <mat-select [(ngModel)]="destinationAccountId">
-          @for (account of data.accounts; track account.id) {
-            <mat-option [value]="account.id" [disabled]="account.id === sourceAccountId">
-              {{ account.name }} · {{ account.currency }}
-            </mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Amount</mat-label>
-        <input matInput type="number" min="0.01" step="0.01" [(ngModel)]="amount" />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Description</mat-label>
-        <input matInput [(ngModel)]="description" />
-      </mat-form-field>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Cancel</button>
-      <button mat-flat-button type="button" (click)="save()" [disabled]="!canSubmit()">Transfer</button>
-    </mat-dialog-actions>
-  `,
-  styles: [
-    `
-      .dialog-content {
-        display: grid;
-        gap: 12px;
-        min-width: min(440px, 80vw);
-        padding-top: 8px;
-      }
-    `
-  ]
+    <form #form="ngForm" (ngSubmit)="save()">
+      <h2 mat-dialog-title>{{ 'Transfer money' | t }}</h2>
+      <mat-dialog-content>
+        <div class="form">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'From' | t }}</mat-label>
+            <mat-select name="source" [(ngModel)]="sourceId" (ngModelChange)="pickTarget()" required>
+              @for (account of accounts.activeAccounts(); track account.id) {
+                <mat-option [value]="account.id">
+                  {{ account.name }} · {{ account.currentBalance | money: account.currency }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'To' | t }}</mat-label>
+            <mat-select name="target" [(ngModel)]="targetId" required>
+              @for (account of targets(); track account.id) {
+                <mat-option [value]="account.id">
+                  {{ account.name }} · {{ account.currentBalance | money: account.currency }}
+                </mat-option>
+              }
+            </mat-select>
+            <mat-hint>{{ 'Only accounts with the same currency are listed.' | t }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Amount' | t }}</mat-label>
+            <input matInput name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" [(ngModel)]="amount" required />
+            <span matTextSuffix>{{ source()?.currency }}</span>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Description (optional)' | t }}</mat-label>
+            <input matInput name="description" [(ngModel)]="description" />
+          </mat-form-field>
+        </div>
+      </mat-dialog-content>
+      <app-dialog-actions [saving]="saving()" [error]="error()" [invalid]="form.invalid" action="Transfer" />
+    </form>
+  `
 })
-export class TransferDialogComponent {
-  readonly data = inject<TransferDialogData>(MAT_DIALOG_DATA);
-  private readonly dialogRef = inject(MatDialogRef<TransferDialogComponent, TransferRequest>);
-
-  sourceAccountId = this.data.sourceAccountId ?? this.data.accounts[0]?.id ?? '';
-  destinationAccountId = this.data.accounts.find((account) => account.id !== this.sourceAccountId)?.id ?? '';
-  amount = 0;
+export class TransferDialogComponent extends FormDialog {
+  readonly accounts = inject(AccountService);
+  sourceId = inject<TransferDialogData>(MAT_DIALOG_DATA).sourceAccountId ?? this.accounts.activeAccounts()[0]?.id ?? '';
+  targetId = '';
+  amount: number | null = null;
   description = '';
 
-  canSubmit(): boolean {
-    return Boolean(this.sourceAccountId && this.destinationAccountId && this.sourceAccountId !== this.destinationAccountId && this.amount > 0);
+  constructor() {
+    super();
+    this.pickTarget();
   }
 
-  save(): void {
-    if (!this.canSubmit()) {
-      return;
-    }
-    this.dialogRef.close({
-      sourceAccountId: this.sourceAccountId,
-      destinationAccountId: this.destinationAccountId,
-      amount: Number(this.amount),
-      description: this.description.trim() || null
-    });
+  source(): Account | undefined {
+    return this.accounts.activeAccounts().find((account) => account.id === this.sourceId);
+  }
+
+  targets(): Account[] {
+    const source = this.source();
+    return this.accounts
+      .activeAccounts()
+      .filter((account) => account.id !== source?.id && account.currency === source?.currency);
+  }
+
+  pickTarget(): void {
+    const targets = this.targets();
+    if (!targets.some((account) => account.id === this.targetId)) this.targetId = targets[0]?.id ?? '';
+  }
+
+  save(): Promise<void> {
+    return this.submit(() =>
+      this.accounts.transferMutation.mutateAsync({
+        sourceAccountId: this.sourceId,
+        destinationAccountId: this.targetId,
+        amount: Number(this.amount),
+        description: this.description.trim() || null
+      })
+    );
   }
 }

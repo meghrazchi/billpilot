@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, effect, Injectable, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AuthService } from '@auth0/auth0-angular';
 import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
 import {
-  AcceptInvitationRequest,
   AcceptInvitationResponse,
   CreateWorkspaceRequest,
   InvitationPreview,
@@ -21,14 +22,13 @@ const activeWorkspaceStorageKey = 'billpilot.activeWorkspaceId';
 export class WorkspaceService {
   private readonly http = inject(HttpClient);
   private readonly queryClient = inject(QueryClient);
+  private readonly isAuthenticated = toSignal(inject(AuthService).isAuthenticated$, { initialValue: false });
   private readonly activeWorkspaceId = signal<string | null>(localStorage.getItem(activeWorkspaceStorageKey));
-  private guardWorkspacesRequest: Promise<WorkspaceSummary[]> | null = null;
 
   readonly workspacesQuery = injectQuery(() => ({
     queryKey: ['workspaces'],
-    queryFn: () => lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces')),
-    retry: false,
-    refetchOnWindowFocus: false
+    queryFn: () => this.fetchWorkspaces(),
+    enabled: this.isAuthenticated()
   }));
 
   readonly workspaces = computed(() => this.workspacesQuery.data() ?? []);
@@ -52,26 +52,25 @@ export class WorkspaceService {
     return list[0]?.id ?? null;
   });
 
+  readonly role = computed(() => this.activeWorkspace()?.role ?? null);
+  readonly isOwner = computed(() => this.role() === 'OWNER');
+  readonly canManageMembers = computed(() => this.isOwner() || this.role() === 'ADMIN');
+  /** Viewers only read. The API enforces this; the interface just hides what would fail. */
+  readonly canEdit = computed(() => this.role() !== null && this.role() !== 'VIEWER');
+
   readonly workspaceDetailQuery = injectQuery(() => ({
     queryKey: ['workspace-detail', this.activeWorkspace()?.id ?? 'none'],
-    queryFn: () => {
-      const workspace = this.activeWorkspace();
-      if (!workspace) {
-        return Promise.resolve(null);
-      }
-
-      return lastValueFrom(this.http.get<WorkspaceDetail>(`/api/workspaces/${workspace.id}`));
-    },
-    retry: false,
-    refetchOnWindowFocus: false
+    queryFn: () => lastValueFrom(this.http.get<WorkspaceDetail>(`/api/workspaces/${this.activeWorkspace()?.id}`)),
+    enabled: !!this.activeWorkspace()
   }));
 
   readonly createWorkspaceMutation = injectMutation(() => ({
     mutationFn: (request: CreateWorkspaceRequest) =>
       lastValueFrom(this.http.post<WorkspaceSummary>('/api/workspaces', request)),
     onSuccess: (workspace) => {
+      // Known at once, so the onboarding guard lets the user continue.
+      this.queryClient.setQueryData<WorkspaceSummary[]>(['workspaces'], (known) => [...(known ?? []), workspace]);
       this.setActiveWorkspace(workspace.id);
-      this.invalidateWorkspaceQueries();
     }
   }));
 
@@ -79,8 +78,7 @@ export class WorkspaceService {
     mutationFn: (request: InviteMemberRequest) => {
       const workspace = this.requireActiveWorkspace();
       return lastValueFrom(this.http.post<WorkspaceInvitation>(`/api/workspaces/${workspace.id}/invitations`, request));
-    },
-    onSuccess: () => this.invalidateWorkspaceQueries()
+    }
   }));
 
   readonly updateMemberRoleMutation = injectMutation(() => ({
@@ -89,8 +87,7 @@ export class WorkspaceService {
       return lastValueFrom(
         this.http.patch<WorkspaceMember>(`/api/workspaces/${workspace.id}/members/${memberId}/role`, request)
       );
-    },
-    onSuccess: () => this.invalidateWorkspaceQueries()
+    }
   }));
 
   readonly revokeInvitationMutation = injectMutation(() => ({
@@ -99,8 +96,21 @@ export class WorkspaceService {
       return lastValueFrom(
         this.http.post<WorkspaceInvitation>(`/api/workspaces/${workspace.id}/invitations/${invitationId}/revoke`, {})
       );
-    },
-    onSuccess: () => this.invalidateWorkspaceQueries()
+    }
+  }));
+
+  readonly acceptInvitationMutation = injectMutation(() => ({
+    mutationFn: (invitationId: string) =>
+      lastValueFrom(
+        this.http.post<AcceptInvitationResponse>(`/api/workspaces/invitations/${invitationId}/accept`, {})
+      ),
+    onSuccess: ({ workspace }: AcceptInvitationResponse) => {
+      this.queryClient.setQueryData<WorkspaceSummary[]>(['workspaces'], (known) => [
+        ...(known ?? []).filter((item) => item.id !== workspace.id),
+        workspace
+      ]);
+      this.setActiveWorkspace(workspace.id);
+    }
   }));
 
   constructor() {
@@ -112,53 +122,23 @@ export class WorkspaceService {
         localStorage.removeItem(activeWorkspaceStorageKey);
       }
     });
-
-    effect(() => {
-      const workspaces = this.workspaces();
-      const activeId = this.activeWorkspaceId();
-      if (workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === activeId)) {
-        this.setActiveWorkspace(workspaces[0].id);
-      }
-    });
   }
 
   setActiveWorkspace(workspaceId: string | null): void {
     this.activeWorkspaceId.set(workspaceId);
   }
 
-  async loadWorkspacesForGuard(): Promise<WorkspaceSummary[]> {
-    const cached = this.workspacesQuery.data();
-    if (cached) {
-      return cached;
-    }
-
-    if (!this.guardWorkspacesRequest) {
-      this.guardWorkspacesRequest = lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces'))
-        .then((workspaces) => {
-          this.queryClient.setQueryData(['workspaces'], workspaces);
-          return workspaces;
-        })
-        .finally(() => {
-          this.guardWorkspacesRequest = null;
-        });
-    }
-
-    return this.guardWorkspacesRequest;
+  /** Reads the cache itself: signals follow a moment later, too late right after creating a workspace. */
+  loadWorkspacesForGuard(): Promise<WorkspaceSummary[]> {
+    return this.queryClient.ensureQueryData({ queryKey: ['workspaces'], queryFn: () => this.fetchWorkspaces() });
   }
 
   getInvitation(invitationId: string): Promise<InvitationPreview> {
     return lastValueFrom(this.http.get<InvitationPreview>(`/api/workspaces/invitations/${invitationId}`));
   }
 
-  acceptInvitation(invitationId: string, request: AcceptInvitationRequest = {}): Promise<AcceptInvitationResponse> {
-    return lastValueFrom(
-      this.http.post<AcceptInvitationResponse>(`/api/workspaces/invitations/${invitationId}/accept`, request)
-    );
-  }
-
-  invalidateWorkspaceQueries(): void {
-    this.queryClient.invalidateQueries({ queryKey: ['workspaces'] });
-    this.queryClient.invalidateQueries({ queryKey: ['workspace-detail'] });
+  private fetchWorkspaces(): Promise<WorkspaceSummary[]> {
+    return lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces'));
   }
 
   private requireActiveWorkspace(): WorkspaceSummary {

@@ -26,12 +26,16 @@ class TransactionValidationService(
     private val categoryRepository: CategoryRepository
 ) {
     fun resolveForRequest(workspaceId: UUID, request: TransactionRequest): ResolvedTransactionInput {
-        val account = requireAccount(workspaceId, request.accountId, "Account is required")
-        val destinationAccount = if (request.type == TransactionType.TRANSFER) {
-            requireAccount(workspaceId, request.destinationAccountId, "Destination account is required")
+        val accountId = request.accountId.required("Account is required")
+        val destinationAccountId = if (request.type == TransactionType.TRANSFER) {
+            request.destinationAccountId.required("Destination account is required")
         } else {
             null
         }
+        val accounts = accountRepository.lockAllByIds(workspaceId, setOfNotNull(accountId, destinationAccountId))
+            .associateBy { it.id }
+        val account = accounts[accountId].orNotFound()
+        val destinationAccount = destinationAccountId?.let { accounts[it].orNotFound() }
         val category = resolveCategory(workspaceId, request.categoryId)
         val amount = request.amount.money().positive()
         val currency = (request.currency ?: account.currency).currencyCode()
@@ -89,11 +93,11 @@ class TransactionValidationService(
         category?.let { validateCategoryForType(it, type) }
     }
 
-    private fun requireAccount(workspaceId: UUID, accountId: UUID?, message: String): Account =
-        accountRepository.findByIdAndWorkspaceId(
-            accountId ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message),
-            workspaceId
-        ) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
+    private fun UUID?.required(message: String): UUID =
+        this ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)
+
+    private fun Account?.orNotFound(): Account =
+        this ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 

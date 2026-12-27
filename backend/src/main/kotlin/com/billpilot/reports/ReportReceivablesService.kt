@@ -27,7 +27,7 @@ class ReportReceivablesService(
                     customerName = invoice.customerName,
                     dueDate = invoice.dueDate.toString(),
                     amount = invoice.totalAmount.subtract(invoice.paidAmount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP),
-                    status = invoice.status.name
+                    status = invoice.statusOn(LocalDate.now()).name
                 )
             }
             .sortedBy { it.dueDate }

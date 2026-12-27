@@ -5,7 +5,6 @@ import java.util.UUID
 
 interface AttachmentRepository : JpaRepository<Attachment, UUID> {
     fun findByIdAndWorkspaceId(id: UUID, workspaceId: UUID): Attachment?
-    fun findByAccessToken(accessToken: String): Attachment?
 }
 
 interface ReceiptExtractionRepository : JpaRepository<ReceiptExtraction, UUID> {

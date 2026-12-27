@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -112,5 +113,14 @@ class WorkspaceInvitation(
     var invitedBySubject: String,
 
     @Column(nullable = false)
-    var createdAt: Instant = Instant.now()
-)
+    var createdAt: Instant = Instant.now(),
+
+    @Column(nullable = false)
+    var expiresAt: Instant = createdAt.plus(VALIDITY)
+) {
+    fun isExpired(now: Instant = Instant.now()): Boolean = !now.isBefore(expiresAt)
+
+    companion object {
+        val VALIDITY: Duration = Duration.ofDays(7)
+    }
+}

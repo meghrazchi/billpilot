@@ -1,22 +1,28 @@
 import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
-import { provideRouter } from '@angular/router';
-import { provideNativeDateAdapter } from '@angular/material/core';
+import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { authHttpInterceptorFn, provideAuth0 } from '@auth0/auth0-angular';
-import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
-import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
-import ChartDataLabels from 'chartjs-plugin-datalabels';
+import { MutationCache, provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 
 import { routes } from './app.routes';
 import { auth0Config } from './auth/auth0.config';
+import { workspaceInterceptor } from './workspaces/workspace.interceptor';
+
+const queryClient: QueryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  // Any change can affect balances, budgets and reports, so everything on screen is refreshed after it.
+  mutationCache: new MutationCache({ onSuccess: () => void queryClient.invalidateQueries() })
+});
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideAnimationsAsync(),
-    provideNativeDateAdapter(),
-    provideHttpClient(withInterceptors([authHttpInterceptorFn])),
+    // Most fields are required, so the optional ones say so instead.
+    { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { hideRequiredMarker: true } },
+    provideHttpClient(withInterceptors([workspaceInterceptor, authHttpInterceptorFn])),
     provideAuth0({
       domain: auth0Config.domain,
       clientId: auth0Config.clientId,
@@ -41,8 +47,7 @@ export const appConfig: ApplicationConfig = {
         ]
       }
     }),
-    provideTanStackQuery(new QueryClient()),
-    provideCharts(withDefaultRegisterables(ChartDataLabels)),
-    provideRouter(routes)
+    provideTanStackQuery(queryClient),
+    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }))
   ]
 };

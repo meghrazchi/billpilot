@@ -3,6 +3,7 @@ package com.billpilot.receipts
 import com.billpilot.transactions.TransactionResponse
 import jakarta.validation.Valid
 import org.springframework.core.io.Resource
+import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -53,15 +54,22 @@ class ReceiptController(private val receiptService: ReceiptService) {
 }
 
 @RestController
-@RequestMapping("/api/public/attachments")
-class PublicAttachmentController(private val receiptService: ReceiptService) {
-    @GetMapping("/{accessToken}/content")
-    fun content(@PathVariable accessToken: String): ResponseEntity<Resource> {
-        val (resource, contentType) = receiptService.contentByToken(accessToken)
+@RequestMapping("/api/attachments")
+class AttachmentController(private val receiptService: ReceiptService) {
+    /** Even if a stored file turned out to be a document with scripts, the browser may not run it. */
+    @GetMapping("/{attachmentId}/content")
+    fun content(
+        @AuthenticationPrincipal jwt: Jwt,
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @PathVariable attachmentId: UUID
+    ): ResponseEntity<Resource> {
+        val (resource, contentType) = receiptService.content(jwt, workspaceId, attachmentId)
+        val isImage = contentType in ReceiptImagePreprocessor.SUPPORTED_CONTENT_TYPES
+        val disposition = if (isImage) ContentDisposition.inline() else ContentDisposition.attachment()
         return ResponseEntity.ok()
-            .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
-            .contentType(MediaType.parseMediaType(contentType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.build().toString())
+            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+            .contentType(if (isImage) MediaType.parseMediaType(contentType) else MediaType.APPLICATION_OCTET_STREAM)
             .body(resource)
     }
 }
-

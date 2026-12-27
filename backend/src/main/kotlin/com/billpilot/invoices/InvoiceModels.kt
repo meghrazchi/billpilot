@@ -15,6 +15,7 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import jakarta.persistence.Version
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
@@ -28,7 +29,12 @@ enum class InvoiceStatus {
     PARTIALLY_PAID,
     PAID,
     OVERDUE,
-    CANCELLED
+    CANCELLED;
+
+    companion object {
+        /** Stored statuses that still expect a payment. */
+        val OPEN = setOf(SENT, PARTIALLY_PAID)
+    }
 }
 
 enum class InvoiceSource {
@@ -85,6 +91,7 @@ class Invoice(
 
     var settledAt: LocalDate? = null,
 
+    /** Never [InvoiceStatus.OVERDUE], which depends on today's date. Read [statusOn] instead. */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false, columnDefinition = "invoice_status")
@@ -107,8 +114,15 @@ class Invoice(
     var createdAt: Instant = Instant.now(),
 
     @Column(nullable = false)
-    var updatedAt: Instant = Instant.now()
-)
+    var updatedAt: Instant = Instant.now(),
+
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0
+) {
+    fun statusOn(today: LocalDate): InvoiceStatus =
+        if (status in InvoiceStatus.OPEN && dueDate.isBefore(today)) InvoiceStatus.OVERDUE else status
+}
 
 @Entity
 @Table(

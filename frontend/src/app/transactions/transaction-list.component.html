@@ -1,0 +1,178 @@
+<div class="page">
+  <app-page-header [heading]="'Transactions' | t">
+    @if (workspace.canEdit() && accounts.activeAccounts().length) {
+      <a mat-stroked-button routerLink="/transactions/intake">{{ 'Scan receipt' | t }}</a>
+      <button mat-flat-button type="button" (click)="edit()">{{ 'Add transaction' | t }}</button>
+    }
+  </app-page-header>
+
+  <div class="toolbar">
+    <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+      <mat-icon matPrefix fontSet="material-icons-outlined">search</mat-icon>
+      <input
+        matInput
+        type="search"
+        [placeholder]="'Search' | t"
+        [attr.aria-label]="'Search transactions' | t"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="period" subscriptSizing="dynamic">
+      <mat-select [aria-label]="'Period' | t" [ngModel]="period()" (ngModelChange)="setPeriod($event)">
+        @for (option of periods; track option.value) {
+          <mat-option [value]="option.value">{{ option.label | t }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-stroked-button type="button" [attr.aria-expanded]="showFilters()" (click)="showFilters.set(!showFilters())">
+      <mat-icon fontSet="material-icons-outlined">tune</mat-icon>
+      {{ 'Filters' | t }}{{ filterCount() ? ' (' + filterCount() + ')' : '' }}
+    </button>
+  </div>
+
+  @if (period() === 'CUSTOM' || showFilters()) {
+    <section class="card filters">
+      @if (period() === 'CUSTOM') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'From' | t }}</mat-label>
+          <input matInput type="date" [max]="to()" [ngModel]="from()" (ngModelChange)="from.set($event); resetView()" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'To' | t }}</mat-label>
+          <input matInput type="date" [min]="from()" [ngModel]="to()" (ngModelChange)="to.set($event); resetView()" />
+        </mat-form-field>
+      }
+      @if (showFilters()) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Type' | t }}</mat-label>
+          <mat-select [ngModel]="filters().type" (ngModelChange)="setFilter('type', $event)">
+            <mat-option value="">{{ 'All' | t }}</mat-option>
+            @for (type of types; track type) {
+              <mat-option [value]="type">{{ typeLabels[type] | t }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Account' | t }}</mat-label>
+          <mat-select [ngModel]="filters().accountId" (ngModelChange)="setFilter('accountId', $event)">
+            <mat-option value="">{{ 'All' | t }}</mat-option>
+            @for (account of accounts.accounts(); track account.id) {
+              <mat-option [value]="account.id">{{ account.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Category' | t }}</mat-label>
+          <mat-select [ngModel]="filters().categoryId" (ngModelChange)="setFilter('categoryId', $event)">
+            <mat-option value="">{{ 'All' | t }}</mat-option>
+            @for (category of categories.categories(); track category.id) {
+              <mat-option [value]="category.id">{{ categories.label(category.name, category.isDefault) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Tag' | t }}</mat-label>
+          <input matInput [ngModel]="filters().tag" [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setFilter('tag', $event)" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Amount from' | t }}</mat-label>
+          <input matInput type="number" min="0" [ngModel]="filters().amountMin" [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setFilter('amountMin', $event)" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'Amount to' | t }}</mat-label>
+          <input matInput type="number" min="0" [ngModel]="filters().amountMax" [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setFilter('amountMax', $event)" />
+        </mat-form-field>
+        <button mat-button type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
+      }
+    </section>
+  }
+
+  @if (selected().size) {
+    <div class="selection" role="status">
+      <strong>{{ '{count} selected' | t: { count: selected().size } }}</strong>
+      @if (bulkCategories().length) {
+        <button mat-button type="button" [matMenuTriggerFor]="categoryMenu">{{ 'Change category' | t }}</button>
+      }
+      <button mat-button type="button" (click)="removeSelected()">{{ 'Delete' | t }}</button>
+      <button mat-button type="button" (click)="selected.set(emptySelection)">{{ 'Cancel' | t }}</button>
+    </div>
+  }
+  <mat-menu #categoryMenu="matMenu">
+    @for (category of bulkCategories(); track category.id) {
+      <button mat-menu-item type="button" (click)="moveSelected(category.id)">
+        {{ categories.label(category.name, category.isDefault) }}
+      </button>
+    }
+  </mat-menu>
+
+  <section class="card flush">
+    @if (query.data(); as result) {
+      @for (group of months(); track group.month) {
+        <h2 class="month">{{ group.month | day: 'monthYear' }}</h2>
+        <ul class="rows">
+          @for (item of group.items; track item.id) {
+            <li class="row">
+              @if (workspace.canEdit()) {
+                <mat-checkbox
+                  [checked]="selected().has(item.id)"
+                  (change)="toggle(item, $event.checked)"
+                  [aria-label]="'Select {name}' | t: { name: title(item) }"
+                />
+              }
+              <app-icon-tile [icon]="item.categoryIcon ?? 'swap_horiz'" [color]="item.categoryColor" />
+              <div class="row-main">
+                @if (workspace.canEdit()) {
+                  <button class="row-title" type="button" (click)="edit(item)">{{ title(item) }}</button>
+                } @else {
+                  <span class="row-title">{{ title(item) }}</span>
+                }
+                <span class="row-meta">{{ item.date | day: 'day' }} · {{ details(item) }}</span>
+              </div>
+              @if (item.attachmentUrl; as url) {
+                <button mat-icon-button class="attachment" type="button" (click)="attachments.open(url)" [attr.aria-label]="'Open receipt' | t">
+                  <mat-icon fontSet="material-icons-outlined">attach_file</mat-icon>
+                </button>
+              }
+              <app-transaction-amount [type]="item.type" [amount]="item.amount" [currency]="item.currency" />
+              @if (workspace.canEdit()) {
+                <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Actions for {name}' | t: { name: title(item) }">
+                  <mat-icon fontSet="material-icons-outlined">more_vert</mat-icon>
+                </button>
+                <mat-menu #menu="matMenu">
+                  <button mat-menu-item type="button" (click)="edit(item)">{{ 'Edit' | t }}</button>
+                  <button mat-menu-item type="button" (click)="remove(item)">{{ 'Delete' | t }}</button>
+                </mat-menu>
+              }
+            </li>
+          }
+        </ul>
+      } @empty {
+        @if (accounts.accountsQuery.isSuccess() && !accounts.activeAccounts().length) {
+          <app-empty-state icon="account_balance" [heading]="'Add an account first' | t" [text]="'Accounts hold your balances. Every transaction belongs to one.' | t">
+            <a mat-flat-button routerLink="/accounts">{{ 'Go to accounts' | t }}</a>
+          </app-empty-state>
+        } @else {
+          <app-empty-state icon="receipt_long" [heading]="(isFiltered() ? 'Nothing found' : 'No transactions yet') | t" [text]="(isFiltered() ? 'Try another period or fewer filters.' : 'Add one, or scan a receipt.') | t">
+            @if (isFiltered()) {
+              <button mat-stroked-button type="button" (click)="clearFilters()">{{ 'Show everything' | t }}</button>
+            }
+          </app-empty-state>
+        }
+      }
+      @if (result.totalPages > 1) {
+        <footer class="pager">
+          <span class="muted">{{ '{from}–{to} of {total}' | t: { from: pageStart(), to: pageEnd(), total: result.totalItems } }}</span>
+          <button mat-icon-button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)" [attr.aria-label]="'Previous page' | t">
+            <mat-icon fontSet="material-icons-outlined">chevron_left</mat-icon>
+          </button>
+          <button mat-icon-button type="button" [disabled]="page() + 1 >= result.totalPages" (click)="page.set(page() + 1)" [attr.aria-label]="'Next page' | t">
+            <mat-icon fontSet="material-icons-outlined">chevron_right</mat-icon>
+          </button>
+        </footer>
+      }
+    } @else {
+      <app-query-state [query]="query" />
+    }
+  </section>
+</div>

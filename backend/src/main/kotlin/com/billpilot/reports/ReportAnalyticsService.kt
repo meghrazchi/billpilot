@@ -27,7 +27,8 @@ class ReportAnalyticsService {
     }
 
     fun ratioPercent(numerator: BigDecimal, denominator: BigDecimal): BigDecimal =
-        if (denominator == BigDecimal.ZERO) {
+        // Not `==`: 0.00 and 0 have a different scale and are not equal.
+        if (denominator.signum() == 0) {
             BigDecimal.ZERO.setScale(2)
         } else {
             numerator.divide(denominator, 6, RoundingMode.HALF_UP)

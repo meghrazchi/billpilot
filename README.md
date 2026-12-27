@@ -1,107 +1,138 @@
 # BillPilot
 
-BillPilot is a workspace-first financial operations platform for teams that need accounts, transactions, budgets, recurring activity, receipt intake, and reporting in one system.
-
-## What It Does
-
-BillPilot centralizes day-to-day finance operations into one workspace-scoped app:
-
-- manage workspaces, members, invitations, and roles
-- track accounts, transfers, and transaction history
-- categorize and edit transactions with consistency checks
-- define monthly budgets and inspect budget summaries
-- automate recurring transactions and invoice templates
-- ingest receipts, extract structured fields, and confirm them into transactions
-- explore reporting views for overview, cashflow, budgets, invoices, risk, forecast, and operations
-
-## Dashboard Preview
+BillPilot is a workspace-based finance app for small teams. It keeps accounts, transactions, budgets, recurring payments, receipts, invoices and reports in one place, with every record scoped to a workspace.
 
 ![BillPilot financial overview dashboard](docs/images/financial-overview-dashboard.png)
 
-The dashboard combines KPI cards, cash-flow trends, spending breakdowns, recent transactions, outstanding invoices, and bill alerts in one operator view.
+> **Status:** in active development and not yet ready for production use. See [Known limitations](#known-limitations) and the [roadmap](docs/ROADMAP.md).
+
+## Features
+
+| Area | What you can do | API | UI |
+| --- | --- | :-: | :-: |
+| Workspaces | Create workspaces, invite members, assign roles | ✅ | ✅ |
+| Accounts | Manage accounts, transfer between them, view balance history | ✅ | ✅ |
+| Transactions | Search, filter, add and edit, and update or delete in bulk | ✅ | ✅ |
+| Categories | Manage income and expense categories, view usage insights | ✅ | ✅ |
+| Budgets | Set monthly budgets per category and compare them with spending | ✅ | ✅ |
+| Recurring rules | Generate transactions or invoices weekly, monthly or yearly | ✅ | ✅ |
+| Receipts | Upload an image, extract its fields with OpenAI, review and save as a transaction | ✅ | ✅ |
+| Reports | Overview, spending, cash flow and invoices, with CSV export | ✅ | ✅ |
+| Invoices | Create and edit invoices, record payments, log reminders | ✅ | Reports only |
+
+The interface is available in English and German.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | Angular 19, Angular Material, TanStack Query, Chart.js, Vitest |
+| Backend | Kotlin 1.9, Spring Boot 3.3, Java 17, Spring Security, Spring Data JPA |
+| Database | PostgreSQL 16, Flyway migrations |
+| Integrations | Auth0 (sign-in), OpenAI (receipt extraction), Resend (invitation email) |
 
 ## Architecture
 
-See [architecture.md](architecture.md) for the full system diagram, module boundaries, and request flows.
+The Angular app signs users in through Auth0, then calls the API with a JWT and an `X-Workspace-Id` header. The backend is a modular monolith with one package per feature. Services check workspace membership and role before touching workspace data.
 
 ```mermaid
 flowchart LR
-    User[Browser]
-    Frontend[Angular 19 App]
-    Auth0[Auth0]
-    API[Spring Boot API]
-    DB[(PostgreSQL)]
-    Resend[Resend]
-    OpenAI[OpenAI]
-    Storage[(Attachment Storage)]
-
-    User --> Frontend
-    Frontend -->|OIDC login| Auth0
-    Frontend -->|JWT + X-Workspace-Id| API
-    API --> DB
-    API --> Resend
-    API --> OpenAI
-    API --> Storage
+    User[Browser] --> Frontend[Angular app]
+    Frontend -->|OIDC login| Auth0[Auth0]
+    Frontend -->|JWT + X-Workspace-Id| API[Spring Boot API]
+    API --> DB[(PostgreSQL)]
+    API --> Storage[(Attachment storage)]
+    API --> OpenAI[OpenAI]
+    API --> Resend[Resend]
 ```
 
-## Repository Layout
+See [ARCHITECTURE.md](ARCHITECTURE.md) for module maps and request flows.
 
-- `backend/`: Spring Boot API in Kotlin with PostgreSQL, Flyway, and Auth0 JWT validation
-- `frontend/`: Angular 19 app with Auth0 login, workspace onboarding, and reporting UI
-- `docs/images/`: product screenshots used in the documentation
-- `architecture.md`: detailed runtime and module architecture
-- `PERMISSIONS.md`: Auth0 roles, claims, and authorization model
-- `INSTALL.md`: local setup and production deployment guidance
+## Getting started
 
-## Product Capabilities
+### Prerequisites
 
-- Workspace lifecycle: create workspaces, invite members, accept/revoke invitations, manage member roles
-- Account operations: account CRUD, transfers, balance history
-- Transaction operations: filtering, edits, bulk updates/deletes, category/account consistency checks
-- Budgeting: monthly budgets and summaries
-- Recurring rules: recurring transaction and invoice templates with execution history
-- Reporting: overview, cashflow, budgets, invoices, risk, forecast, operations tabs
-- Receipt flow: upload attachment, extract structured fields through OpenAI, confirm into a transaction
+- Docker with Docker Compose
+- Node.js 22 and npm
+- An Auth0 tenant with a single-page application and an API, set up as described in [PERMISSIONS.md](PERMISSIONS.md)
+- Java 17, only if you run the backend or its tests outside Docker
+- Optional: an OpenAI API key for receipt extraction, and a Resend API key for invitation email
 
-## Quick Start
+### 1. Clone and configure
 
-### Backend
+```bash
+git clone https://github.com/meghrazchi/billpilot.git
+cd billpilot
+cp backend/.env.example backend/.env
+```
+
+Set the `AUTH0_*` values in `backend/.env`, and add the Auth0 Action from [PERMISSIONS.md](PERMISSIONS.md), which invitations depend on. Then put the matching domain, client ID and audience in `frontend/src/app/auth/auth0.config.ts`. Both sides must use the same tenant and audience.
+
+### 2. Start the backend and database
 
 ```bash
 cd backend
-cp .env.example .env
 docker compose up --build
 ```
 
-### Frontend
+Check that `http://localhost:8080/health` reports `UP`.
+
+### 3. Start the frontend
+
+In a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
-### Open The App
+Open `http://localhost:4200`, sign in and create your first workspace. The dev server forwards `/api` requests to port 8080.
 
-- Frontend: `http://localhost:4200`
-- Backend health: `http://localhost:8080/health`
+### Using receipt extraction
+
+Set `OPENAI_API_KEY` in `backend/.env` and restart the backend. Receipt images are then sent to OpenAI to read their fields.
+
+## Tests
+
+```bash
+cd backend && ./gradlew test
+cd frontend && npm test
+```
+
+The backend tests start PostgreSQL in Docker, so Docker must be running. GitHub Actions runs both suites, the production build and the backend image build on every pull request.
+
+## Project structure
+
+```text
+billpilot/
+├── backend/            Kotlin and Spring Boot API
+│   └── src/main/
+│       ├── kotlin/com/billpilot/    One package per feature, plus shared/
+│       └── resources/db/migration/  Flyway migrations
+├── frontend/           Angular app
+│   └── src/app/        One folder per feature, plus shared/
+├── designs/            UI design references
+└── docs/               Roadmap and images
+```
+
+## Known limitations
+
+- Invoices can only be created through the API. The interface shows them in reports.
+- Uploads are stored on local disk, so only one backend instance can run at a time.
+- A monthly rule that starts on the 29th, 30th or 31st moves to an earlier day after a shorter month and stays there.
+- Totals do not convert between currencies. Use one currency per workspace for meaningful dashboard and report figures.
+- Invoice reminders are logged but not sent.
+
+See the [roadmap](docs/ROADMAP.md) for what comes next.
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): runtime topology, module map, and core flows
-- [INSTALL.md](INSTALL.md): setup and deployment
-- [PERMISSIONS.md](PERMISSIONS.md): Auth0 setup and role/permission model
-- [backend/README.md](backend/README.md): backend module guide
-- [frontend/README.md](frontend/README.md): frontend module guide
-
-## Stack
-
-- Backend: Spring Boot 3.3, Kotlin 1.9, Java 17, PostgreSQL, Flyway, Spring Security
-- Frontend: Angular 19, Angular Material, TanStack Query, Chart.js, Vitest
-- Integrations: Auth0, Resend, OpenAI
-
-## Local Notes
-
-- The frontend proxies `/api/*` to the backend during development.
-- Workspace-scoped API calls require `X-Workspace-Id`.
-- Receipt extraction needs `OPENAI_API_KEY`.
+| Document | Contents |
+| --- | --- |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Improvement plan, planned features and engineering standards |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, modules and request flows |
+| [INSTALL.md](INSTALL.md) | Configuration, deployment and troubleshooting |
+| [PERMISSIONS.md](PERMISSIONS.md) | Auth0 setup, roles and authorization |
+| [backend/README.md](backend/README.md) | Backend development guide |
+| [frontend/README.md](frontend/README.md) | Frontend development guide |

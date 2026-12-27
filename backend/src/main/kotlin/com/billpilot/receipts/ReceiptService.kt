@@ -29,7 +29,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
-import java.util.Base64
 import java.util.UUID
 
 @Service
@@ -61,14 +60,12 @@ class ReceiptService(
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
         val sourceFilename = (file.originalFilename ?: "receipt").take(255)
-        val sourceContentType = (file.contentType ?: "application/octet-stream").take(120)
-        val preparedAttachment = receiptImagePreprocessor.normalizeForStorage(file.bytes, sourceContentType, sourceFilename)
+        val preparedAttachment = receiptImagePreprocessor.normalizeForStorage(file.bytes, sourceFilename)
         val originalFilename = preparedAttachment.originalFilename.take(255)
         val contentType = preparedAttachment.contentType.take(120)
         val bytes = preparedAttachment.bytes
         val sha256 = bytes.sha256()
-        val extension = originalFilename.substringAfterLast('.', "").lowercase().takeIf { it.isNotBlank() } ?: "bin"
-        val filename = "${UUID.randomUUID()}.$extension"
+        val filename = "${UUID.randomUUID()}.${contentType.substringAfter('/')}"
         val absolutePath = storageRoot.resolve(filename).normalize()
         Files.write(absolutePath, bytes)
 
@@ -79,7 +76,6 @@ class ReceiptService(
                 contentType = contentType,
                 sizeBytes = bytes.size.toLong(),
                 sha256 = sha256,
-                accessToken = Base64.getUrlEncoder().withoutPadding().encodeToString(UUID.randomUUID().toString().toByteArray()).take(48),
                 storagePath = absolutePath.toString(),
                 createdBy = jwt.subject
             )
@@ -153,7 +149,6 @@ class ReceiptService(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer is not supported for receipt confirmations")
         }
 
-        val attachmentUrl = "/api/public/attachments/${extraction.attachment.accessToken}/content"
         val created = transactionService.createSystem(
             workspaceId = workspaceId,
             createdBy = jwt.subject,
@@ -168,7 +163,7 @@ class ReceiptService(
                 description = request.description,
                 notes = request.notes,
                 tags = request.tags,
-                attachmentUrl = attachmentUrl
+                attachmentUrl = extraction.attachment.contentUrl
             )
         )
 
@@ -179,8 +174,9 @@ class ReceiptService(
     }
 
     @Transactional(readOnly = true)
-    fun contentByToken(accessToken: String): Pair<Resource, String> {
-        val attachment = attachmentRepository.findByAccessToken(accessToken)
+    fun content(jwt: Jwt, workspaceId: UUID, attachmentId: UUID): Pair<Resource, String> {
+        workspaceAccessService.requireMembership(jwt, workspaceId)
+        val attachment = attachmentRepository.findByIdAndWorkspaceId(attachmentId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found")
         val resource = FileSystemResource(attachment.storagePath)
         if (!resource.exists()) {
@@ -196,7 +192,7 @@ class ReceiptService(
             contentType = contentType,
             sizeBytes = sizeBytes,
             createdAt = createdAt,
-            attachmentUrl = "/api/public/attachments/${accessToken}/content"
+            attachmentUrl = contentUrl
         )
 
     private fun ReceiptExtraction.toResponse(objectMapper: ObjectMapper): ReceiptExtractionResponse {
@@ -211,7 +207,7 @@ class ReceiptService(
             id = id ?: throw IllegalStateException("Receipt extraction ID is missing"),
             attachmentId = attachment.id ?: throw IllegalStateException("Attachment ID is missing"),
             attachmentContentType = attachment.contentType,
-            attachmentUrl = "/api/public/attachments/${attachment.accessToken}/content",
+            attachmentUrl = attachment.contentUrl,
             status = status,
             model = model,
             data = result,

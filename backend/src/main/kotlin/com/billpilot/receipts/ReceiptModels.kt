@@ -47,8 +47,7 @@ enum class ReceiptPaymentHint {
     name = "attachments",
     indexes = [
         Index(name = "idx_attachments_workspace_created_at", columnList = "workspace_id,createdAt"),
-        Index(name = "idx_attachments_workspace_sha256", columnList = "workspace_id,sha256"),
-        Index(name = "idx_attachments_access_token", columnList = "accessToken", unique = true)
+        Index(name = "idx_attachments_workspace_sha256", columnList = "workspace_id,sha256")
     ]
 )
 class Attachment(
@@ -72,9 +71,6 @@ class Attachment(
     @Column(nullable = false, length = 64)
     var sha256: String,
 
-    @Column(nullable = false, length = 64)
-    var accessToken: String,
-
     @Column(nullable = false, length = 500)
     var storagePath: String,
 
@@ -83,7 +79,10 @@ class Attachment(
 
     @Column(nullable = false)
     var createdAt: Instant = Instant.now()
-)
+) {
+    val contentUrl: String
+        get() = "/api/attachments/$id/content"
+}
 
 @Entity
 @Table(

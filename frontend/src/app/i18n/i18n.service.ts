@@ -1,31 +1,37 @@
-import { Injectable, signal } from '@angular/core';
-import { AppLanguage, translations } from './translations';
-import { literalTranslations } from './literal-translations';
+import { DOCUMENT } from '@angular/common';
+import { effect, inject, Injectable, signal } from '@angular/core';
+import { german } from './de';
+
+export type AppLanguage = 'en' | 'de';
+export type TranslationParams = Record<string, string | number>;
 
 const STORAGE_KEY = 'billpilot.language';
 
+/**
+ * The English text is the key, so templates stay readable. Text without a German entry is shown in
+ * English; `i18n.spec.ts` fails when a template uses one that is missing.
+ */
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  readonly language = signal<AppLanguage>(this.loadLanguage());
+  private readonly document = inject(DOCUMENT);
+  readonly language = signal<AppLanguage>(this.storedLanguage());
+
+  constructor() {
+    effect(() => (this.document.documentElement.lang = this.language()));
+  }
 
   setLanguage(language: AppLanguage): void {
     this.language.set(language);
     localStorage.setItem(STORAGE_KEY, language);
   }
 
-  t(key: string): string {
-    const lang = this.language();
-    return translations[lang][key] ?? translations.en[key] ?? key;
+  t(text: string, params: TranslationParams = {}): string {
+    const translated = this.language() === 'de' ? (german[text] ?? text) : text;
+    return translated.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
   }
 
-  translateLiteral(text: string): string {
-    const lang = this.language();
-    const translated = literalTranslations[lang][text];
-    return translated ?? text;
-  }
-
-  private loadLanguage(): AppLanguage {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === 'de' || stored === 'en' ? stored : 'en';
+  private storedLanguage(): AppLanguage {
+    const stored = localStorage.getItem(STORAGE_KEY) ?? navigator.language.slice(0, 2);
+    return stored === 'de' ? 'de' : 'en';
   }
 }

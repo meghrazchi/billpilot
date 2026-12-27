@@ -26,18 +26,3 @@ export interface CreateCategoryRequest {
 export interface UpdateCategoryRequest extends CreateCategoryRequest {
   isArchived: boolean;
 }
-
-export interface CategoryInsightItem {
-  categoryId: string;
-  monthTotal: number;
-  monthlyAverage: number;
-  budgetPlanned: number | null;
-  alertThresholdPercent: number | null;
-}
-
-export interface CategoryInsightsResponse {
-  month: string;
-  currency: string;
-  mixedCurrencies: boolean;
-  items: CategoryInsightItem[];
-}

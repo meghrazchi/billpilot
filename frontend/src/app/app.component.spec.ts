@@ -62,7 +62,6 @@ describe('AppComponent', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('BillPilot');
-    expect(compiled.textContent).toContain('Sign up');
     expect(compiled.textContent).toContain('Log in');
   });
 });

@@ -1,133 +1,111 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { Category, CategoryType, CreateCategoryRequest, UpdateCategoryRequest } from './category.models';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { FormDialog } from '../shared/form-dialog';
+import { DialogActionsComponent } from '../shared/ui/dialog-actions.component';
+import { Category, CategoryType } from './category.models';
+import { CategoryService } from './category.service';
 
 export interface CategoryFormDialogData {
   category?: Category;
   type?: CategoryType;
 }
 
-export type CategoryFormDialogResult = CreateCategoryRequest | UpdateCategoryRequest;
-
-const icons = ['payments', 'work', 'home', 'shopping_cart', 'directions_car', 'bolt', 'movie', 'medical_services', 'tag'];
-const colors = ['#047857', '#0891b2', '#dc2626', '#65a30d', '#2563eb', '#ca8a04', '#db2777', '#7c3aed', '#475569'];
+const icons = [
+  'sell', 'payments', 'work', 'home', 'shopping_cart', 'restaurant', 'directions_car', 'flight', 'bolt', 'wifi',
+  'medical_services', 'school', 'movie', 'fitness_center', 'pets', 'redeem', 'savings', 'receipt_long'
+];
+const colors = ['#1d5fd1', '#0891b2', '#047857', '#65a30d', '#ca8a04', '#dc2626', '#db2777', '#7c3aed', '#475569'];
 
 @Component({
   selector: 'app-category-form-dialog',
   imports: [
-    FormsModule,
-    MatButtonModule,
-    MatCheckboxModule,
-    MatDialogModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule
+    DialogActionsComponent, FormsModule, MatButtonToggleModule, MatDialogModule, MatFormFieldModule, MatIconModule,
+    MatInputModule, TranslatePipe
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ data.category ? 'Edit category' : 'Create category' }}</h2>
-    <mat-dialog-content class="dialog-content">
-      <mat-form-field appearance="outline">
-        <mat-label>Name</mat-label>
-        <input matInput [(ngModel)]="name" />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Description</mat-label>
-        <input matInput [(ngModel)]="description" />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Type</mat-label>
-        <mat-select [(ngModel)]="type">
-          <mat-option value="INCOME">Income</mat-option>
-          <mat-option value="EXPENSE">Expense</mat-option>
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Icon</mat-label>
-        <mat-select [(ngModel)]="icon">
-          @for (iconName of icons; track iconName) {
-            <mat-option [value]="iconName">{{ iconName }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
-      <div class="swatches" aria-label="Category color">
-        @for (colorValue of colors; track colorValue) {
-          <button
-            type="button"
-            class="swatch"
-            [class.selected]="color === colorValue"
-            [style.background]="colorValue"
-            (click)="color = colorValue"
-            [attr.aria-label]="colorValue"
-          ></button>
+    <form #form="ngForm" (ngSubmit)="save()">
+      <h2 mat-dialog-title>{{ (category ? 'Edit category' : 'Add category') | t }}</h2>
+      <mat-dialog-content>
+        @if (!category) {
+          <mat-button-toggle-group class="toggle" name="type" hideSingleSelectionIndicator [(ngModel)]="type" [attr.aria-label]="'Type' | t">
+            <mat-button-toggle value="EXPENSE">{{ 'Expense' | t }}</mat-button-toggle>
+            <mat-button-toggle value="INCOME">{{ 'Income' | t }}</mat-button-toggle>
+          </mat-button-toggle-group>
         }
-      </div>
-
-      @if (data.category) {
-        <mat-checkbox [(ngModel)]="isArchived">Archived</mat-checkbox>
-      }
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Cancel</button>
-      <button mat-flat-button type="button" (click)="save()" [disabled]="!name.trim()">Save</button>
-    </mat-dialog-actions>
+        <div class="form">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Name' | t }}</mat-label>
+            <input matInput name="name" [(ngModel)]="name" required maxlength="120" autocomplete="off" />
+          </mat-form-field>
+          <fieldset>
+            <legend>{{ 'Color' | t }}</legend>
+            @for (option of colors; track option) {
+              <label class="swatch" [style.background]="option">
+                <input type="radio" name="color" [value]="option" [checked]="color() === option" (change)="color.set(option)" [attr.aria-label]="'Color {number}' | t: { number: $index + 1 }" />
+              </label>
+            }
+          </fieldset>
+          <fieldset>
+            <legend>{{ 'Icon' | t }}</legend>
+            @for (option of icons; track option) {
+              <label class="glyph" [style.color]="icon() === option ? color() : null">
+                <input type="radio" name="icon" [value]="option" [checked]="icon() === option" (change)="icon.set(option)" [attr.aria-label]="'Icon {number}' | t: { number: $index + 1 }" />
+                <mat-icon fontSet="material-icons-outlined">{{ option }}</mat-icon>
+              </label>
+            }
+          </fieldset>
+        </div>
+      </mat-dialog-content>
+      <app-dialog-actions [saving]="saving()" [error]="error()" [invalid]="form.invalid" />
+    </form>
   `,
-  styles: [
-    `
-      .dialog-content {
-        display: grid;
-        gap: 12px;
-        min-width: min(440px, 80vw);
-        padding-top: 8px;
-      }
-
-      .swatches {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-
-      .swatch {
-        width: 32px;
-        height: 32px;
-        border: 2px solid transparent;
-        border-radius: 999px;
-        cursor: pointer;
-      }
-
-      .swatch.selected {
-        border-color: #111827;
-      }
-    `
-  ]
+  styles: `
+    fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; }
+    legend { margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 13px; }
+    label { position: relative; display: grid; place-items: center; cursor: pointer; }
+    input[type='radio'] { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .swatch { width: 28px; height: 28px; border-radius: 50%; }
+    .glyph { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+    .glyph:has(:checked) { border-color: currentColor; }
+    .swatch:has(:checked) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+    label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  `
 })
-export class CategoryFormDialogComponent {
-  readonly data = inject<CategoryFormDialogData>(MAT_DIALOG_DATA);
-  private readonly dialogRef = inject(MatDialogRef<CategoryFormDialogComponent, CategoryFormDialogResult>);
+export class CategoryFormDialogComponent extends FormDialog {
+  private readonly data = inject<CategoryFormDialogData>(MAT_DIALOG_DATA);
+  private readonly categories = inject(CategoryService);
+  readonly category = this.data.category;
+  name = this.category?.name ?? '';
+  type: CategoryType = this.category?.type ?? this.data.type ?? 'EXPENSE';
+  readonly icon = signal(this.category?.icon ?? 'sell');
+  readonly color = signal(this.category?.color ?? '#1d5fd1');
+  // A category keeps its current look, even when it is not one of the choices.
+  readonly icons = [...new Set([this.icon(), ...icons])];
+  readonly colors = [...new Set([this.color(), ...colors])];
 
-  readonly icons = icons;
-  readonly colors = colors;
-  name = this.data.category?.name ?? '';
-  description = this.data.category?.description ?? '';
-  type: CategoryType = this.data.category?.type ?? this.data.type ?? 'EXPENSE';
-  icon = this.data.category?.icon ?? 'tag';
-  color = this.data.category?.color ?? '#2563eb';
-  isArchived = this.data.category?.isArchived ?? false;
-
-  save(): void {
-    const description = this.description.trim() || null;
-    const result: CategoryFormDialogResult = this.data.category
-      ? { name: this.name.trim(), description, type: this.type, icon: this.icon, color: this.color, isArchived: this.isArchived }
-      : { name: this.name.trim(), description, type: this.type, icon: this.icon, color: this.color };
-    this.dialogRef.close(result);
+  save(): Promise<void> {
+    const category = this.category;
+    const request = {
+      name: this.name.trim(),
+      description: category?.description ?? null,
+      type: this.type,
+      icon: this.icon(),
+      color: this.color()
+    };
+    return this.submit(() =>
+      category
+        ? this.categories.updateCategoryMutation.mutateAsync({
+            categoryId: category.id,
+            request: { ...request, isArchived: category.isArchived }
+          })
+        : this.categories.createCategoryMutation.mutateAsync(request)
+    );
   }
 }

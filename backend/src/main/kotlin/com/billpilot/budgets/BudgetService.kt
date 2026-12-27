@@ -101,6 +101,14 @@ class BudgetService(
     }
 
     @Transactional
+    fun delete(jwt: Jwt, workspaceId: UUID, budgetId: UUID) {
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val budget = budgetRepository.findByIdAndWorkspaceId(budgetId, workspaceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Budget not found")
+        budgetRepository.delete(budget)
+    }
+
+    @Transactional
     fun copyTemplate(jwt: Jwt, workspaceId: UUID, request: BudgetTemplateRequest): List<BudgetResponse> {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         validateMonthYear(request.sourceMonth, request.sourceYear)

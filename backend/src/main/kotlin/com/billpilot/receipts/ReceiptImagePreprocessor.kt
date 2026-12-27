@@ -28,7 +28,6 @@ data class PreparedStoredAttachment(
 @Component
 class ReceiptImagePreprocessor {
     private val logger = LoggerFactory.getLogger(ReceiptImagePreprocessor::class.java)
-    private val supportedImageContentTypes = setOf("image/png", "image/jpeg", "image/gif", "image/webp")
     private val heicContentTypes = setOf("image/heic", "image/heif")
 
     private data class ConvertedVariant(
@@ -39,7 +38,7 @@ class ReceiptImagePreprocessor {
 
     fun normalizeForVision(fileBytes: ByteArray, contentType: String): PreparedReceiptImage {
         val normalizedContentType = contentType.substringBefore(';').trim().lowercase()
-        if (normalizedContentType in supportedImageContentTypes) {
+        if (normalizedContentType in SUPPORTED_CONTENT_TYPES) {
             return PreparedReceiptImage(fileBytes, normalizedContentType, convertedFromHeic = false)
         }
 
@@ -52,12 +51,20 @@ class ReceiptImagePreprocessor {
         return PreparedReceiptImage(converted.bytes, converted.contentType, convertedFromHeic = true)
     }
 
-    fun normalizeForStorage(fileBytes: ByteArray, contentType: String, originalFilename: String): PreparedStoredAttachment {
-        val prepared = normalizeForVision(fileBytes, contentType)
-        if (!prepared.convertedFromHeic) {
-            return PreparedStoredAttachment(prepared.bytes, prepared.contentType, originalFilename)
+    /** Identifies the image by its content. The name and type sent by the browser are not trusted. */
+    fun normalizeForStorage(fileBytes: ByteArray, originalFilename: String): PreparedStoredAttachment {
+        val detected = detectImageType(fileBytes)
+        if (detected != null) {
+            return PreparedStoredAttachment(fileBytes, detected, originalFilename)
+        }
+        if (!looksLikeHeic(fileBytes)) {
+            throw ResponseStatusException(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Upload a photo in JPEG, PNG, GIF, WebP or HEIC format"
+            )
         }
 
+        val prepared = convertHeicToDisplayableImage(fileBytes)
         val jpegBytes = if (prepared.contentType == "image/jpeg") {
             prepared.bytes
         } else {
@@ -69,7 +76,7 @@ class ReceiptImagePreprocessor {
 
     fun isVisionSupportedImage(contentType: String): Boolean {
         val normalizedContentType = contentType.substringBefore(';').trim().lowercase()
-        return normalizedContentType in supportedImageContentTypes
+        return normalizedContentType in SUPPORTED_CONTENT_TYPES
     }
 
     private fun renameWithConvertedExtension(name: String, contentType: String): String {
@@ -79,6 +86,17 @@ class ReceiptImagePreprocessor {
             "${name.substring(0, dot)}.$extension"
         } else {
             "$name.$extension"
+        }
+    }
+
+    private fun detectImageType(bytes: ByteArray): String? {
+        val header = String(bytes, 0, minOf(bytes.size, 12), Charsets.ISO_8859_1)
+        return when {
+            header.startsWith("\u0089PNG\r\n\u001A\n") -> "image/png"
+            header.startsWith("\u00FF\u00D8\u00FF") -> "image/jpeg"
+            header.startsWith("GIF87a") || header.startsWith("GIF89a") -> "image/gif"
+            header.startsWith("RIFF") && header.startsWith("WEBP", 8) -> "image/webp"
+            else -> null
         }
     }
 
@@ -94,24 +112,25 @@ class ReceiptImagePreprocessor {
         val inputPath = Files.createTempFile("receipt-heic-", ".heic")
         try {
             inputPath.writeBytes(inputBytes)
-            val variants = mutableListOf<ConvertedVariant>()
-
-            convertWithSips(inputPath.toString(), "jpeg", ".jpg", "image/jpeg")?.let { variants += it }
-            convertWithSips(inputPath.toString(), "png", ".png", "image/png")?.let { variants += it }
-            convertWithFfmpeg(inputPath.toString(), ".png", "image/png", tonemap = false)?.let { variants += it }
-            convertWithFfmpeg(inputPath.toString(), ".jpg", "image/jpeg", tonemap = false)?.let { variants += it }
-            convertWithFfmpeg(inputPath.toString(), ".png", "image/png", tonemap = true)?.let { variants += it }
-
-            val usable = variants.firstOrNull { !isLikelyBlackImage(it.bytes) }
+            val input = inputPath.toString()
+            // Lazy, so later converters only run when the earlier ones are missing or fail.
+            val usable = sequenceOf(
+                { convertWithSips(input, "jpeg", ".jpg", "image/jpeg") },
+                { convertWithHeifConvert(input) },
+                { convertWithFfmpeg(input, ".png", "image/png", tonemap = false) },
+                { convertWithFfmpeg(input, ".png", "image/png", tonemap = true) }
+            )
+                .mapNotNull { convert -> convert() }
+                .firstOrNull { !isLikelyBlackImage(it.bytes) }
             if (usable != null) {
                 logger.info("HEIC conversion selected strategy={} contentType={}", usable.strategy, usable.contentType)
                 return usable
             }
-            logger.warn("HEIC conversion produced only dark outputs across {} strategies", variants.size)
+            logger.warn("No HEIC converter produced a usable image")
 
             throw ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "HEIC/HEIF conversion produced a dark/invalid preview. Please upload a JPEG version of the image."
+                "This HEIC photo could not be converted. Please upload it as a JPEG."
             )
         } finally {
             inputPath.deleteIfExists()
@@ -123,6 +142,19 @@ class ReceiptImagePreprocessor {
         return try {
             if (runCommand(listOf("sips", "-s", "format", format, inputPath, "--out", outputPath.toString()))) {
                 ConvertedVariant(outputPath.readBytes(), contentType, "sips:$format")
+            } else {
+                null
+            }
+        } finally {
+            outputPath.deleteIfExists()
+        }
+    }
+
+    private fun convertWithHeifConvert(inputPath: String): ConvertedVariant? {
+        val outputPath = Files.createTempFile("receipt-heic-libheif-", ".jpg")
+        return try {
+            if (runCommand(listOf("heif-convert", "-q", "92", inputPath, outputPath.toString()))) {
+                ConvertedVariant(outputPath.readBytes(), "image/jpeg", "libheif")
             } else {
                 null
             }
@@ -241,5 +273,9 @@ class ReceiptImagePreprocessor {
             logger.warn("Image conversion command not available: {}", command.firstOrNull() ?: "unknown", exception)
             false
         }
+    }
+
+    companion object {
+        val SUPPORTED_CONTENT_TYPES = setOf("image/png", "image/jpeg", "image/gif", "image/webp")
     }
 }

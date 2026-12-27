@@ -25,11 +25,5 @@ export const workspaceOnboardingGuard: CanActivateFn = async (_route, state) => 
     });
   }
 
-  const activeWorkspaceId = workspaceService.apiWorkspaceId();
-  const hasActiveWorkspace = !!activeWorkspaceId && workspaces.some((workspace) => workspace.id === activeWorkspaceId);
-  if (!hasActiveWorkspace) {
-    workspaceService.setActiveWorkspace(workspaces[0].id);
-  }
-
   return true;
 };

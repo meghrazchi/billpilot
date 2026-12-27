@@ -1,15 +1,21 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { AccountService } from '../accounts/account.service';
 import { Category } from '../categories/category.models';
-import { Budget, BudgetRequest } from './budget.models';
+import { CategoryService } from '../categories/category.service';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { FormDialog } from '../shared/form-dialog';
+import { DialogActionsComponent } from '../shared/ui/dialog-actions.component';
+import { Budget } from './budget.models';
+import { BudgetService } from './budget.service';
 
 export interface BudgetEditorDialogData {
   budget?: Budget;
+  /** Categories that can still get a budget this month. */
   categories: Category[];
   month: number;
   year: number;
@@ -17,64 +23,69 @@ export interface BudgetEditorDialogData {
 
 @Component({
   selector: 'app-budget-editor-dialog',
-  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    DialogActionsComponent, FormsModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ data.budget ? 'Edit budget' : 'Set category budget' }}</h2>
-    <mat-dialog-content class="dialog-content">
-      <mat-form-field appearance="outline">
-        <mat-label>Expense category</mat-label>
-        <mat-select [(ngModel)]="categoryId">
-          @for (category of data.categories; track category.id) {
-            <mat-option [value]="category.id">{{ category.name }}</mat-option>
+    <form #form="ngForm" (ngSubmit)="save()">
+      <h2 mat-dialog-title>
+        {{ data.budget ? categories.labelOf(data.budget.categoryId, data.budget.categoryName) : ('Add budget' | t) }}
+      </h2>
+      <mat-dialog-content>
+        <div class="form">
+          @if (!data.budget) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'Category' | t }}</mat-label>
+              <mat-select name="category" [(ngModel)]="categoryId" required>
+                @for (category of data.categories; track category.id) {
+                  <mat-option [value]="category.id">{{ categories.label(category.name, category.isDefault) }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
           }
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Planned amount</mat-label>
-        <input matInput type="number" min="0.01" step="0.01" [(ngModel)]="plannedAmount" />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Alert threshold</mat-label>
-        <mat-select [(ngModel)]="alertThresholdPercent">
-          <mat-option [value]="80">80%</mat-option>
-          <mat-option [value]="90">90%</mat-option>
-          <mat-option [value]="100">100%</mat-option>
-        </mat-select>
-      </mat-form-field>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Cancel</button>
-      <button mat-flat-button type="button" (click)="save()" [disabled]="!categoryId || plannedAmount <= 0">Save</button>
-    </mat-dialog-actions>
-  `,
-  styles: [
-    `
-      .dialog-content {
-        display: grid;
-        gap: 12px;
-        min-width: min(440px, 80vw);
-        padding-top: 8px;
-      }
-    `
-  ]
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Limit for this month' | t }}</mat-label>
+            <input matInput name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" [(ngModel)]="plannedAmount" required />
+            <span matTextSuffix>{{ currency }}</span>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Warn me at' | t }}</mat-label>
+            <mat-select name="threshold" [(ngModel)]="threshold">
+              @for (percent of thresholds; track percent) {
+                <mat-option [value]="percent">{{ percent }} %</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </mat-dialog-content>
+      <app-dialog-actions [saving]="saving()" [error]="error()" [invalid]="form.invalid" />
+    </form>
+  `
 })
-export class BudgetEditorDialogComponent {
+export class BudgetEditorDialogComponent extends FormDialog {
+  private readonly budgets = inject(BudgetService);
+  readonly categories = inject(CategoryService);
   readonly data = inject<BudgetEditorDialogData>(MAT_DIALOG_DATA);
-  private readonly dialogRef = inject(MatDialogRef<BudgetEditorDialogComponent, BudgetRequest>);
-
+  readonly currency = inject(AccountService).mainCurrency();
   categoryId = this.data.budget?.categoryId ?? '';
-  plannedAmount = this.data.budget?.plannedAmount ?? 0;
-  alertThresholdPercent = this.data.budget?.alertThresholdPercent ?? 80;
+  plannedAmount: number | null = this.data.budget?.plannedAmount ?? null;
+  threshold = this.data.budget?.alertThresholdPercent ?? 80;
+  readonly thresholds = [...new Set([this.threshold, 80, 90, 100])].sort((a, b) => a - b);
 
-  save(): void {
-    this.dialogRef.close({
+  save(): Promise<void> {
+    const { budget, month, year } = this.data;
+    const request = {
       categoryId: this.categoryId,
-      month: this.data.month,
-      year: this.data.year,
+      month,
+      year,
       plannedAmount: Number(this.plannedAmount),
-      alertThresholdPercent: Number(this.alertThresholdPercent)
-    });
+      alertThresholdPercent: this.threshold
+    };
+    return this.submit(() =>
+      budget
+        ? this.budgets.updateBudgetMutation.mutateAsync({ budgetId: budget.id, request })
+        : this.budgets.createBudgetMutation.mutateAsync(request)
+    );
   }
 }

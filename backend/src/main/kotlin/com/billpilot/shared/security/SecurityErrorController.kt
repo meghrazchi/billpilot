@@ -23,7 +23,7 @@ class SecurityErrorController : ErrorController {
         return ErrorResponse(
             status = status,
             error = HttpStatus.valueOf(status).reasonPhrase,
-            message = message?.takeIf { it.isNotBlank() }
+            message = message?.takeIf { it.isNotBlank() && status < 500 }
         )
     }
 }
