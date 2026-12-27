@@ -11,19 +11,21 @@
     </button>
   }
 
-  <nav [attr.aria-label]="'Main navigation' | t">
-    @for (item of mainItems; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
-        <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
-      </a>
-    }
-    <hr />
-    @for (item of setupItems; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
-        <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
-      </a>
-    }
-  </nav>
+  @if (workspaceService.activeWorkspace()) {
+    <nav [attr.aria-label]="'Main navigation' | t">
+      @for (item of mainItems; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
+          <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
+        </a>
+      }
+      <hr />
+      @for (item of setupItems; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
+          <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
+        </a>
+      }
+    </nav>
+  }
 
   <button class="user" type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu' | t">
     <mat-icon fontSet="material-icons-outlined">account_circle</mat-icon>

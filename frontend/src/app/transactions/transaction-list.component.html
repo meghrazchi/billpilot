@@ -19,7 +19,7 @@
       />
     </mat-form-field>
     <mat-form-field appearance="outline" class="period" subscriptSizing="dynamic">
-      <mat-select [attr.aria-label]="'Period' | t" [ngModel]="period()" (ngModelChange)="setPeriod($event)">
+      <mat-select [aria-label]="'Period' | t" [ngModel]="period()" (ngModelChange)="setPeriod($event)">
         @for (option of periods; track option.value) {
           <mat-option [value]="option.value">{{ option.label | t }}</mat-option>
         }
@@ -108,10 +108,10 @@
 
   <section class="card flush">
     @if (query.data(); as result) {
-      @for (day of days(); track day.date) {
-        <h2 class="day">{{ day.date | day }}</h2>
+      @for (group of months(); track group.month) {
+        <h2 class="month">{{ group.month | day: 'monthYear' }}</h2>
         <ul class="rows">
-          @for (item of day.items; track item.id) {
+          @for (item of group.items; track item.id) {
             <li class="row">
               @if (workspace.canEdit()) {
                 <mat-checkbox
@@ -127,7 +127,7 @@
                 } @else {
                   <span class="row-title">{{ title(item) }}</span>
                 }
-                <span class="row-meta">{{ details(item) }}</span>
+                <span class="row-meta">{{ item.date | day: 'day' }} · {{ details(item) }}</span>
               </div>
               @if (item.attachmentUrl; as url) {
                 <button mat-icon-button class="attachment" type="button" (click)="attachments.open(url)" [attr.aria-label]="'Open receipt' | t">

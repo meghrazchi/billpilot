@@ -114,7 +114,7 @@ import { BudgetService } from './budget.service';
   styles: `
     .month { display: flex; align-items: center; }
     .month span { min-width: 130px; font-weight: 500; text-align: center; }
-    .budget { display: grid; flex: 1; gap: 6px; min-width: 0; padding: 6px 0; }
+    .budget { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 6px; min-width: 0; padding: 6px 0; }
     .line { display: flex; justify-content: space-between; gap: 12px; }
   `
 })

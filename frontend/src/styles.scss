@@ -7,7 +7,7 @@ html {
   @include mat.theme((
     color: mat.$azure-palette,
     typography: 'Inter Variable',
-    density: -2
+    density: -1
   ));
   @include mat.theme-overrides((
     primary: #1d5fd1,
@@ -21,6 +21,9 @@ html {
     surface-container-low: #ffffff,
     secondary-container: #e9f0fc,
     on-secondary-container: #17489c,
+    body-large-tracking: 0,
+    body-large-size: 15px,
+    label-large-tracking: 0,
     corner-full: 8px,
     corner-extra-large: 16px,
     corner-extra-small: 8px
@@ -346,10 +349,10 @@ a.row-title:hover {
   text-align: center;
 }
 
-.option {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+/* Fields that sit directly on the page need their own white background. */
+.toolbar .mat-mdc-text-field-wrapper {
+  border-radius: 8px;
+  background: var(--surface);
 }
 
 .sr-only {
@@ -395,7 +398,8 @@ a.row-title:hover {
     font-size: 19px;
   }
 
-  .row {
+  .row,
+  .card.flush > .card-head {
     padding-inline: 16px;
   }
 }

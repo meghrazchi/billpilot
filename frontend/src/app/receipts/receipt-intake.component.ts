@@ -66,7 +66,7 @@ import { ReceiptService } from './receipt.service';
                 <input matInput name="date" type="date" [(ngModel)]="date" required />
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>{{ 'Description' | t }}</mat-label>
+                <mat-label>{{ 'Description (optional)' | t }}</mat-label>
                 <input matInput name="description" [(ngModel)]="description" />
               </mat-form-field>
               <mat-form-field appearance="outline" class="half">
@@ -86,7 +86,7 @@ import { ReceiptService } from './receipt.service';
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>{{ 'Notes' | t }}</mat-label>
+                <mat-label>{{ 'Notes (optional)' | t }}</mat-label>
                 <textarea matInput name="notes" rows="2" [(ngModel)]="notes"></textarea>
               </mat-form-field>
               <button mat-flat-button type="submit" [disabled]="form.invalid || busy()">

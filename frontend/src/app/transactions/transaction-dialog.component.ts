@@ -61,7 +61,7 @@ export interface TransactionDialogData {
             <input matInput name="date" type="date" [(ngModel)]="date" required />
           </mat-form-field>
           <mat-form-field appearance="outline">
-            <mat-label>{{ 'Description' | t }}</mat-label>
+            <mat-label>{{ 'Description (optional)' | t }}</mat-label>
             <input matInput name="description" [(ngModel)]="description" autocomplete="off" />
           </mat-form-field>
           <mat-form-field appearance="outline" class="half">

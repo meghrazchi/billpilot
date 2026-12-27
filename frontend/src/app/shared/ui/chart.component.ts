@@ -10,6 +10,8 @@ Chart.register(
   BarController, BarElement, CategoryScale, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip
 );
 
+Chart.defaults.font.family = "'Inter Variable', system-ui, sans-serif";
+
 export interface ChartSeries {
   label: string;
   data: number[];
@@ -66,7 +68,7 @@ export class ChartComponent {
     const valueAxis = {
       border: { display: false },
       grid: { color: '#eef0f3' },
-      ticks: { color: '#5b6472', maxTicksLimit: 5, callback: (value: string | number) => this.format(Number(value), true) }
+      ticks: { color: '#5b6472', maxRotation: 0, autoSkipPadding: 12, maxTicksLimit: 5, callback: (value: string | number) => this.format(Number(value), true) }
     };
     const labelAxis = {
       border: { display: false },
@@ -92,7 +94,6 @@ export class ChartComponent {
         animation: false as const,
         indexAxis: this.horizontal() ? ('y' as const) : ('x' as const),
         interaction: { mode: 'index' as const, axis: this.horizontal() ? ('y' as const) : ('x' as const), intersect: false },
-        font: { family: 'Inter Variable' },
         plugins: {
           tooltip: {
             backgroundColor: '#14181f',

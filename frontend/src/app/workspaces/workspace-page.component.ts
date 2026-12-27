@@ -4,7 +4,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../i18n/i18n.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
@@ -28,7 +28,7 @@ import { WorkspaceService } from './workspace.service';
   styles: `
     .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .inline mat-form-field { flex: 1 1 180px; }
-    .role { flex: none; width: 140px; }
+    .role, .inline mat-form-field.role { flex: none; width: 160px; }
     .hint { margin: 4px 0 16px; }
     .invite { padding: 16px 20px; border-bottom: 1px solid var(--line); }
   `
@@ -100,13 +100,13 @@ export class WorkspacePageComponent {
     if (done) form.resetForm({ role: 'MEMBER' });
   }
 
-  async changeRole(member: WorkspaceMember, role: WorkspaceRole): Promise<void> {
+  async changeRole(member: WorkspaceMember, role: WorkspaceRole, select: MatSelect): Promise<void> {
     const done = await this.notify.run(
       () => this.workspaces.updateMemberRoleMutation.mutateAsync({ memberId: member.id, request: { role } }),
       'Role changed'
     );
-    // Loads the real role again, because the field already shows the one that was refused.
-    if (!done) await this.workspaces.workspaceDetailQuery.refetch();
+    // The field already shows the role that was refused.
+    if (!done) select.writeValue(member.role);
   }
 
   async revoke(invitation: WorkspaceInvitation): Promise<void> {

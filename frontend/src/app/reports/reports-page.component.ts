@@ -18,7 +18,7 @@ import { WorkspaceService } from '../workspaces/workspace.service';
 import { ReportFilters } from './report.models';
 import { ReportService } from './report.service';
 import { ReportsCashFlowComponent } from './reports-cash-flow.component';
-import { ReportsInvoicesComponent } from './reports-invoices.component';
+import { anyDueDate, ReportsInvoicesComponent } from './reports-invoices.component';
 import { ReportsOverviewComponent } from './reports-overview.component';
 import { ReportsSpendingComponent } from './reports-spending.component';
 
@@ -125,6 +125,7 @@ type Tab = 'overview' | 'spending' | 'cashflow' | 'invoices';
   `,
   styles: `
     .toolbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+    @media (max-width: 800px) { .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } button[mat-tab-link] { min-width: 0; padding: 0 12px; } }
     mat-tab-nav-panel { display: block; min-width: 0; }
   `
 })
@@ -209,6 +210,6 @@ export class ReportsPageComponent {
   }
 
   async download(report: string): Promise<void> {
-    await this.notify.run(() => this.reports.downloadCsv(report, this.filters()), 'Report downloaded');
+    await this.notify.run(() => this.reports.downloadCsv(report, report === 'unpaid-invoices' ? { ...this.filters(), ...anyDueDate } : this.filters()), 'Report downloaded');
   }
 }

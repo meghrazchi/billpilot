@@ -106,13 +106,14 @@ export class TransactionListComponent {
     placeholderData: keepPreviousData
   }));
 
-  readonly days = computed(() => {
-    const days: { date: string; items: Transaction[] }[] = [];
+  readonly months = computed(() => {
+    const months: { month: string; items: Transaction[] }[] = [];
     for (const item of this.query.data()?.items ?? []) {
-      if (days.at(-1)?.date !== item.date) days.push({ date: item.date, items: [] });
-      days.at(-1)?.items.push(item);
+      const month = item.date.slice(0, 7);
+      if (months.at(-1)?.month !== month) months.push({ month, items: [] });
+      months.at(-1)?.items.push(item);
     }
-    return days;
+    return months;
   });
   readonly pageStart = computed(() => this.page() * pageSize + 1);
   readonly pageEnd = computed(() => Math.min(this.query.data()?.totalItems ?? 0, (this.page() + 1) * pageSize));

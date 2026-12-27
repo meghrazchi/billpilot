@@ -133,7 +133,7 @@ export class RecurringRulesPageComponent {
         template,
         icon: category?.icon ?? (template?.kind === 'INVOICE' ? 'description' : 'swap_horiz'),
         color: category?.color,
-        details: [this.i18n.t(frequencyLabels[rule.frequency]), next, account?.name ?? template?.invoice?.customerName]
+        details: [next, this.i18n.t(frequencyLabels[rule.frequency]), account?.name ?? template?.invoice?.customerName]
           .filter(Boolean)
           .join(' · ')
       };

@@ -24,11 +24,10 @@ export class WorkspaceService {
   private readonly queryClient = inject(QueryClient);
   private readonly isAuthenticated = toSignal(inject(AuthService).isAuthenticated$, { initialValue: false });
   private readonly activeWorkspaceId = signal<string | null>(localStorage.getItem(activeWorkspaceStorageKey));
-  private guardWorkspacesRequest: Promise<WorkspaceSummary[]> | null = null;
 
   readonly workspacesQuery = injectQuery(() => ({
     queryKey: ['workspaces'],
-    queryFn: () => lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces')),
+    queryFn: () => this.fetchWorkspaces(),
     enabled: this.isAuthenticated()
   }));
 
@@ -100,49 +99,6 @@ export class WorkspaceService {
     }
   }));
 
-  constructor() {
-    effect(() => {
-      const activeId = this.activeWorkspaceId();
-      if (activeId) {
-        localStorage.setItem(activeWorkspaceStorageKey, activeId);
-      } else {
-        localStorage.removeItem(activeWorkspaceStorageKey);
-      }
-    });
-
-    effect(() => {
-      const workspaces = this.workspaces();
-      const activeId = this.activeWorkspaceId();
-      if (workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === activeId)) {
-        this.setActiveWorkspace(workspaces[0].id);
-      }
-    });
-  }
-
-  setActiveWorkspace(workspaceId: string | null): void {
-    this.activeWorkspaceId.set(workspaceId);
-  }
-
-  async loadWorkspacesForGuard(): Promise<WorkspaceSummary[]> {
-    const cached = this.workspacesQuery.data();
-    if (cached) {
-      return cached;
-    }
-
-    if (!this.guardWorkspacesRequest) {
-      this.guardWorkspacesRequest = lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces'))
-        .then((workspaces) => {
-          this.queryClient.setQueryData(['workspaces'], workspaces);
-          return workspaces;
-        })
-        .finally(() => {
-          this.guardWorkspacesRequest = null;
-        });
-    }
-
-    return this.guardWorkspacesRequest;
-  }
-
   readonly acceptInvitationMutation = injectMutation(() => ({
     mutationFn: (invitationId: string) =>
       lastValueFrom(
@@ -157,8 +113,32 @@ export class WorkspaceService {
     }
   }));
 
+  constructor() {
+    effect(() => {
+      const activeId = this.activeWorkspaceId();
+      if (activeId) {
+        localStorage.setItem(activeWorkspaceStorageKey, activeId);
+      } else {
+        localStorage.removeItem(activeWorkspaceStorageKey);
+      }
+    });
+  }
+
+  setActiveWorkspace(workspaceId: string | null): void {
+    this.activeWorkspaceId.set(workspaceId);
+  }
+
+  /** Reads the cache itself: signals follow a moment later, too late right after creating a workspace. */
+  loadWorkspacesForGuard(): Promise<WorkspaceSummary[]> {
+    return this.queryClient.ensureQueryData({ queryKey: ['workspaces'], queryFn: () => this.fetchWorkspaces() });
+  }
+
   getInvitation(invitationId: string): Promise<InvitationPreview> {
     return lastValueFrom(this.http.get<InvitationPreview>(`/api/workspaces/invitations/${invitationId}`));
+  }
+
+  private fetchWorkspaces(): Promise<WorkspaceSummary[]> {
+    return lastValueFrom(this.http.get<WorkspaceSummary[]>('/api/workspaces'));
   }
 
   private requireActiveWorkspace(): WorkspaceSummary {

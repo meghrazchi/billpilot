@@ -5,8 +5,15 @@ import { DayPipe, MoneyPipe } from '../shared/format';
 import { ChartComponent, ChartSeries } from '../shared/ui/chart.component';
 import { EmptyStateComponent } from '../shared/ui/empty-state.component';
 import { QueryStateComponent } from '../shared/ui/query-state.component';
+import { parseDate } from '../shared/utils/date.utils';
 import { ReportFilters } from './report.models';
 import { injectReport } from './report-queries';
+
+/** Every open invoice counts, no matter which period the rest of the report shows. */
+export const anyDueDate = { from: '2000-01-01', to: '2100-01-01' };
+
+const day = 86_400_000;
+const agingLimits = [30, 60, 90];
 
 @Component({
   selector: 'app-reports-invoices',
@@ -47,8 +54,8 @@ import { injectReport } from './report-queries';
         </section>
         @if (overdue() > 0) {
           <section class="card">
-            <div class="card-head"><h2>{{ 'Overdue by days' | t }}</h2></div>
-            <app-chart [name]="'Overdue by days' | t" [labels]="buckets()" [series]="aging()" [currency]="currency()" />
+            <div class="card-head"><h2>{{ 'Overdue by' | t }}</h2></div>
+            <app-chart [name]="'Overdue by' | t" [labels]="agingLabels()" [series]="aging()" [currency]="currency()" />
           </section>
         }
       </div>
@@ -78,17 +85,25 @@ export class ReportsInvoicesComponent {
   private readonly i18n = inject(I18nService);
   readonly filters = input.required<ReportFilters>();
   readonly currency = input.required<string>();
-  readonly unpaid = injectReport('unpaidInvoices', this.filters);
+  readonly unpaid = injectReport('unpaidInvoices', () => ({ ...this.filters(), ...anyDueDate }));
   readonly customers = injectReport('topCustomers', this.filters);
-  readonly insights = injectReport('insights', this.filters);
 
   readonly total = computed(() => (this.unpaid.data() ?? []).reduce((sum, invoice) => sum + Number(invoice.amount), 0));
-  readonly overdue = computed(() => Number(this.insights.data()?.invoiceAging.overdueTotal ?? 0));
-  readonly buckets = computed(() => (this.insights.data()?.invoiceAging.buckets ?? []).map((bucket) => bucket.bucket));
-  readonly aging = computed<ChartSeries[]>(() => [
-    {
-      label: this.i18n.t('Overdue'),
-      data: (this.insights.data()?.invoiceAging.buckets ?? []).map((bucket) => Number(bucket.amount))
-    }
+  private readonly late = computed(() => (this.unpaid.data() ?? []).filter((invoice) => invoice.status === 'OVERDUE'));
+  readonly overdue = computed(() => this.late().reduce((sum, invoice) => sum + Number(invoice.amount), 0));
+  readonly agingLabels = computed(() => [
+    this.i18n.t('{from}–{to} days', { from: 1, to: 30 }),
+    this.i18n.t('{from}–{to} days', { from: 31, to: 60 }),
+    this.i18n.t('{from}–{to} days', { from: 61, to: 90 }),
+    this.i18n.t('Over {count} days', { count: 90 })
   ]);
+  readonly aging = computed<ChartSeries[]>(() => {
+    const data = [0, 0, 0, 0];
+    for (const invoice of this.late()) {
+      const days = Math.floor((Date.now() - parseDate(invoice.dueDate).getTime()) / day);
+      const bucket = agingLimits.findIndex((limit) => days <= limit);
+      data[bucket < 0 ? agingLimits.length : bucket] += Number(invoice.amount);
+    }
+    return [{ label: this.i18n.t('Overdue'), data }];
+  });
 }

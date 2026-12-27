@@ -10,6 +10,7 @@ import { NotifyService } from '../shared/notify.service';
 import { ChartComponent } from '../shared/ui/chart.component';
 import { PageHeaderComponent } from '../shared/ui/page-header.component';
 import { QueryStateComponent } from '../shared/ui/query-state.component';
+import { toIsoDate } from '../shared/utils/date.utils';
 import { WorkspaceService } from '../workspaces/workspace.service';
 import { AccountFormDialogComponent } from './account-form-dialog.component';
 import { AccountService } from './account.service';
@@ -52,7 +53,7 @@ import { TransferDialogComponent } from './transfer-dialog.component';
         </div>
 
         @if (historyQuery.data(); as history) {
-          @if (history.length > 1) {
+          @if (balances().length > 1) {
             <section class="card">
               <div class="card-head"><h2>{{ 'Balance over time' | t }}</h2></div>
               <app-chart
@@ -71,7 +72,7 @@ import { TransferDialogComponent } from './transfer-dialog.component';
                 <li class="row">
                   <div class="row-main">
                     <span class="row-title">{{ entry.description || (entryLabels[entry.type] | t) }}</span>
-                    <span class="row-meta">{{ entry.createdAt | day }}</span>
+                    <span class="row-meta">{{ 'Entered {date}' | t: { date: (entry.createdAt | day) } }}</span>
                   </div>
                   <div class="amount">
                     {{ entry.amount | money: account.currency }}
@@ -109,10 +110,16 @@ export class AccountDetailComponent {
     queryFn: () => this.accounts.getBalanceHistory(this.accountId)
   }));
 
-  readonly chartLabels = computed(() =>
-    (this.historyQuery.data() ?? []).map((entry) => this.formatter.date(entry.createdAt, 'day'))
-  );
-  readonly balances = computed(() => (this.historyQuery.data() ?? []).map((entry) => Number(entry.balanceAfter)));
+  /** The balance at the end of each day with a change. */
+  private readonly daily = computed(() => {
+    const days = new Map<string, number>();
+    for (const entry of this.historyQuery.data() ?? []) {
+      days.set(toIsoDate(new Date(entry.createdAt)), Number(entry.balanceAfter));
+    }
+    return [...days];
+  });
+  readonly chartLabels = computed(() => this.daily().map(([day]) => this.formatter.date(day, 'day')));
+  readonly balances = computed(() => this.daily().map(([, balance]) => balance));
   readonly latest = computed(() => [...(this.historyQuery.data() ?? [])].reverse().slice(0, 20));
 
   async edit(): Promise<void> {

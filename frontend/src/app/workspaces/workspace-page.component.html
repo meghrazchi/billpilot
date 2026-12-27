@@ -67,7 +67,7 @@
             </div>
             @if (canChange(member)) {
               <mat-form-field appearance="outline" class="role" subscriptSizing="dynamic">
-                <mat-select [ngModel]="member.role" (ngModelChange)="changeRole(member, $event)" [attr.aria-label]="'Role of {name}' | t: { name: emailOf(member) }">
+                <mat-select #select [ngModel]="member.role" (ngModelChange)="changeRole(member, $event, select)" [aria-label]="'Role of {name}' | t: { name: emailOf(member) }">
                   @for (option of grantable(); track option) {
                     <mat-option [value]="option">{{ roleLabels[option] | t }}</mat-option>
                   }
