@@ -18,7 +18,7 @@ class InvoiceStatusTest : IntegrationTest() {
     )
 
     private fun ids(user: User, workspace: UUID, status: String) =
-        call(HttpMethod.GET, "/api/invoices?status=$status", user, workspace).json().map { it.uuid() }
+        call(HttpMethod.GET, "/api/invoices?status=$status", user, workspace).json()["items"].map { it.uuid() }
 
     @Test
     fun `status filters agree with the status shown`() {

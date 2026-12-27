@@ -17,7 +17,7 @@ class DashboardController(private val dashboardService: DashboardService) {
     fun summary(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
-        @RequestParam(required = false) month: String?
+        @RequestParam(required = false) month: YearMonth?
     ): DashboardSummaryResponse =
-        dashboardService.summary(jwt, workspaceId, month?.let(YearMonth::parse) ?: YearMonth.now())
+        dashboardService.summary(jwt, workspaceId, month ?: YearMonth.now())
 }

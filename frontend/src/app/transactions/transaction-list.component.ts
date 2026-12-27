@@ -21,6 +21,7 @@ import { NotifyService } from '../shared/notify.service';
 import { EmptyStateComponent } from '../shared/ui/empty-state.component';
 import { IconTileComponent } from '../shared/ui/icon-tile.component';
 import { PageHeaderComponent } from '../shared/ui/page-header.component';
+import { PagerComponent } from '../shared/ui/pager.component';
 import { QueryStateComponent } from '../shared/ui/query-state.component';
 import { toIsoDate } from '../shared/utils/date.utils';
 import { WorkspaceService } from '../workspaces/workspace.service';
@@ -45,8 +46,8 @@ const noFilters = {
   selector: 'app-transaction-list',
   imports: [
     DayPipe, EmptyStateComponent, FormsModule, IconTileComponent, MatButtonModule, MatCheckboxModule, MatFormFieldModule,
-    MatIconModule, MatInputModule, MatMenuModule, MatSelectModule, PageHeaderComponent, QueryStateComponent, RouterLink,
-    TransactionAmountComponent, TranslatePipe
+    MatIconModule, MatInputModule, MatMenuModule, MatSelectModule, PageHeaderComponent, PagerComponent, QueryStateComponent,
+    RouterLink, TransactionAmountComponent, TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './transaction-list.component.html',
@@ -79,6 +80,7 @@ export class TransactionListComponent {
   readonly filters = signal({ ...noFilters });
   readonly showFilters = signal(false);
   readonly page = signal(0);
+  readonly pageSize = pageSize;
   readonly emptySelection: ReadonlyMap<string, Transaction> = new Map();
   readonly selected = signal(this.emptySelection);
 
@@ -115,8 +117,6 @@ export class TransactionListComponent {
     }
     return months;
   });
-  readonly pageStart = computed(() => this.page() * pageSize + 1);
-  readonly pageEnd = computed(() => Math.min(this.query.data()?.totalItems ?? 0, (this.page() + 1) * pageSize));
 
   /** Categories that fit every selected transaction. Empty when the selection mixes types. */
   readonly bulkCategories = computed(() => {

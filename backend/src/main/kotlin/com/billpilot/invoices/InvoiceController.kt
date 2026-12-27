@@ -22,17 +22,23 @@ class InvoiceController(private val invoiceService: InvoiceService) {
     fun list(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
-        @RequestParam(required = false) status: InvoiceStatus?,
+        @RequestParam(required = false) status: Set<InvoiceStatus>?,
         @RequestParam(required = false) currency: String?,
-        @RequestParam(required = false) member: String?
-    ): List<InvoiceResponse> = invoiceService.list(jwt, workspaceId, status, currency, member)
+        @RequestParam(required = false) member: String?,
+        @RequestParam(required = false) search: String?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "25") size: Int
+    ): InvoicePageResponse = invoiceService.list(
+        jwt,
+        workspaceId,
+        InvoiceQuery(status.orEmpty(), currency, member, search, page, size)
+    )
 
     @GetMapping("/summary")
     fun summary(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
-        @RequestParam(required = false) currency: String?
-    ): InvoiceSummaryStatsResponse = invoiceService.summary(jwt, workspaceId, currency)
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID
+    ): List<InvoiceSummaryResponse> = invoiceService.summary(jwt, workspaceId)
 
     @PostMapping
     fun create(
@@ -63,6 +69,14 @@ class InvoiceController(private val invoiceService: InvoiceService) {
         @PathVariable invoiceId: UUID,
         @Valid @RequestBody request: InvoicePaymentRequest
     ): InvoiceDetailResponse = invoiceService.recordPayment(jwt, workspaceId, invoiceId, request)
+
+    @DeleteMapping("/{invoiceId}/payments/{paymentId}")
+    fun removePayment(
+        @AuthenticationPrincipal jwt: Jwt,
+        @RequestHeader("X-Workspace-Id") workspaceId: UUID,
+        @PathVariable invoiceId: UUID,
+        @PathVariable paymentId: UUID
+    ): InvoiceDetailResponse = invoiceService.removePayment(jwt, workspaceId, invoiceId, paymentId)
 
     @PostMapping("/{invoiceId}/reminders")
     fun sendReminder(

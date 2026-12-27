@@ -160,17 +160,7 @@
           </app-empty-state>
         }
       }
-      @if (result.totalPages > 1) {
-        <footer class="pager">
-          <span class="muted">{{ '{from}–{to} of {total}' | t: { from: pageStart(), to: pageEnd(), total: result.totalItems } }}</span>
-          <button mat-icon-button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)" [attr.aria-label]="'Previous page' | t">
-            <mat-icon fontSet="material-icons-outlined">chevron_left</mat-icon>
-          </button>
-          <button mat-icon-button type="button" [disabled]="page() + 1 >= result.totalPages" (click)="page.set(page() + 1)" [attr.aria-label]="'Next page' | t">
-            <mat-icon fontSet="material-icons-outlined">chevron_right</mat-icon>
-          </button>
-        </footer>
-      }
+      <app-pager [(page)]="page" [size]="pageSize" [total]="result.totalItems" />
     } @else {
       <app-query-state [query]="query" />
     }

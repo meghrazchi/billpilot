@@ -38,10 +38,10 @@ class CategoryController(private val categoryService: CategoryService) {
     fun insights(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestHeader("X-Workspace-Id") workspaceId: UUID,
-        @RequestParam month: String,
+        @RequestParam month: YearMonth,
         @RequestParam(defaultValue = "6") months: Int
     ): CategoryInsightsResponse =
-        categoryService.insights(jwt, workspaceId, YearMonth.parse(month), months.coerceIn(1, 24))
+        categoryService.insights(jwt, workspaceId, month, months.coerceIn(1, 24))
 
     @PostMapping
     fun create(

@@ -52,6 +52,7 @@ export class AppComponent {
   readonly mainItems: NavItem[] = [
     { path: '/dashboard', icon: 'space_dashboard', label: 'Overview' },
     { path: '/transactions', icon: 'receipt_long', label: 'Transactions' },
+    { path: '/invoices', icon: 'request_quote', label: 'Invoices' },
     { path: '/accounts', icon: 'account_balance', label: 'Accounts' },
     { path: '/budgets', icon: 'donut_large', label: 'Budgets' },
     { path: '/recurring', icon: 'autorenew', label: 'Recurring' },

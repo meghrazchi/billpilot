@@ -11,11 +11,11 @@ The confirmed defects are fixed, and every page has been redesigned on one small
 | Phase | Goal | Status |
 | --- | --- | --- |
 | [0. Fix](#phase-0-fix-confirmed-defects) | Correct data, closed security holes, a working build | Done |
-| [1. Safety net](#phase-1-build-a-safety-net) | Changes are checked automatically | Started: PostgreSQL tests and CI are in place |
+| [1. Safety net](#phase-1-build-a-safety-net) | Changes are checked automatically | Mostly done: static checks, scanning and end-to-end tests in CI are left |
 | [2. Foundations](#phase-2-strengthen-the-architecture) | The codebase can absorb new features | Frontend mostly done, backend not started |
-| [3. Features](#phase-3-add-features) | New value for users | Not started |
+| [3. Features](#phase-3-add-features) | New value for users | Started: invoice screens (3.1) are done |
 
-Invoice screens (3.1) can start once Phase 1 is done. Other features state what they depend on.
+Features state what they depend on.
 
 Sizes are relative: **S** is a contained change, **M** touches several files or one module, **L** spans modules or needs design work.
 
@@ -49,7 +49,7 @@ Done. "Test" means an automated test guards the fix. "Checked" means it was veri
 ## Phase 1: Build a safety net
 
 1. **Done: test against real PostgreSQL.** Testcontainers runs the Flyway migrations and validates the schema.
-2. **Cover the rules that protect money and access (L).** The ledger, recurring runs, owner rules and account isolation are covered. Invoice payments, viewer restrictions and the remaining endpoints are not. Every workspace endpoint needs a test proving that a member of another workspace is refused.
+2. **Done: cover the rules that protect money and access.** Tests cover the ledger, recurring runs, invoice payments and owner rules. `EndpointAccessTest` finds every workspace endpoint by itself and checks that viewers cannot change anything and that people from other workspaces are refused, so new endpoints are included automatically.
 3. **Mostly done: CI with GitHub Actions.** Each pull request runs both test suites, the production build and the image build. Still to do: make these checks required for merging in the repository settings.
 4. **Add static checks (S).** Use ktlint and detekt for Kotlin, and ESLint with angular-eslint and Prettier for the frontend.
 5. **Automate dependency and secret scanning (S).** Enable Dependabot or Renovate, plus GitHub secret scanning.
@@ -102,7 +102,7 @@ Features are ordered by value against effort, favouring work the codebase alread
 
 | # | Feature | Size | Depends on |
 | --- | --- | :-: | --- |
-| 3.1 | Invoice screens | M | 0.4, Phase 1 |
+| 3.1 | Invoice screens (done) | M | 0.4, Phase 1 |
 | 3.2 | Member management and audit log | M | 0.6, 0.7 |
 | 3.3 | Notifications and budget alerts | M | Outbox |
 | 3.4 | Transaction import from CSV | M | Idempotency keys |
@@ -112,11 +112,10 @@ Features are ordered by value against effort, favouring work the codebase alread
 
 ### 3.1 Invoice screens
 
-The API is complete, but users cannot reach it.
+Done: a list with search and views by status, a page for each invoice, a form to create and edit, and payments that are booked on an account together with their income transaction.
 
-- **Build:** an invoice list with filters, a detail page, a create and edit form, and payment recording. Let a scanned invoice become an invoice, since extraction already suggests one.
-- **Design point:** recording a payment does not change any account balance today. Let the user pick the receiving account, then create the income transaction and the payment together.
-- **Done when:** a user can create an invoice, record part payments until it is paid, and see matching account balances and reports.
+- **Decided differently:** scanned invoices are not turned into invoices here. A scanned invoice is usually a bill you have to pay, while these invoices are what customers owe you. Scans stay expenses.
+- **API changes:** `GET /api/invoices` now returns pages, and `GET /api/invoices/summary` returns one entry per currency.
 
 ### 3.2 Member management and audit log
 

@@ -18,7 +18,7 @@ BillPilot is a workspace-based finance app for small teams. It keeps accounts, t
 | Recurring rules | Generate transactions or invoices weekly, monthly or yearly | ✅ | ✅ |
 | Receipts | Upload an image, extract its fields with OpenAI, review and save as a transaction | ✅ | ✅ |
 | Reports | Overview, spending, cash flow and invoices, with CSV export | ✅ | ✅ |
-| Invoices | Create and edit invoices, record payments, log reminders | ✅ | Reports only |
+| Invoices | Create and edit invoices, record payments and book them on an account, note reminders | ✅ | ✅ |
 
 The interface is available in English and German.
 
@@ -118,11 +118,10 @@ billpilot/
 
 ## Known limitations
 
-- Invoices can only be created through the API. The interface shows them in reports.
 - Uploads are stored on local disk, so only one backend instance can run at a time.
 - A monthly rule that starts on the 29th, 30th or 31st moves to an earlier day after a shorter month and stays there.
 - Totals do not convert between currencies. Use one currency per workspace for meaningful dashboard and report figures.
-- Invoice reminders are logged but not sent.
+- Invoices and reminders are recorded but not sent to customers, and there is no PDF yet.
 
 See the [roadmap](docs/ROADMAP.md) for what comes next.
 

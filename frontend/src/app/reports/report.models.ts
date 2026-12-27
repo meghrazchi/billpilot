@@ -1,3 +1,5 @@
+import { InvoiceStatus } from '../invoices/invoice.models';
+
 export interface MonthlyIncomeExpense {
   month: string;
   income: number;
@@ -31,7 +33,7 @@ export interface UnpaidInvoice {
   customerName: string;
   dueDate: string;
   amount: number;
-  status: string;
+  status: InvoiceStatus;
 }
 
 export interface ReportFilters {
