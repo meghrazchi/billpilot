@@ -35,6 +35,16 @@ export const routes: Routes = [
     loadComponent: () => import('./accounts/account-detail.component').then((m) => m.AccountDetailComponent)
   },
   {
+    path: 'invoices',
+    canActivate: inWorkspace,
+    loadComponent: () => import('./invoices/invoice-list.component').then((m) => m.InvoiceListComponent)
+  },
+  {
+    path: 'invoices/:invoiceId',
+    canActivate: inWorkspace,
+    loadComponent: () => import('./invoices/invoice-detail.component').then((m) => m.InvoiceDetailComponent)
+  },
+  {
     path: 'budgets',
     canActivate: inWorkspace,
     loadComponent: () => import('./budgets/budget-page.component').then((m) => m.BudgetPageComponent)

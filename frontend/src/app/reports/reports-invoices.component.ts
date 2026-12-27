@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { I18nService } from '../i18n/i18n.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
+import { InvoiceStatusComponent } from '../invoices/invoice-status.component';
 import { DayPipe, MoneyPipe } from '../shared/format';
 import { ChartComponent, ChartSeries } from '../shared/ui/chart.component';
 import { EmptyStateComponent } from '../shared/ui/empty-state.component';
@@ -17,7 +19,9 @@ const agingLimits = [30, 60, 90];
 
 @Component({
   selector: 'app-reports-invoices',
-  imports: [ChartComponent, DayPipe, EmptyStateComponent, MoneyPipe, QueryStateComponent, TranslatePipe],
+  imports: [
+    ChartComponent, DayPipe, EmptyStateComponent, InvoiceStatusComponent, MoneyPipe, QueryStateComponent, RouterLink, TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (unpaid.data(); as invoices) {
@@ -37,18 +41,16 @@ const agingLimits = [30, 60, 90];
             @for (invoice of invoices; track invoice.invoiceId) {
               <li class="row">
                 <div class="row-main">
-                  <span class="row-title">{{ invoice.customerName }}</span>
+                  <a class="row-title" [routerLink]="['/invoices', invoice.invoiceId]">{{ invoice.customerName }}</a>
                   <span class="row-meta">{{ 'Due {date}' | t: { date: (invoice.dueDate | day) } }}</span>
                 </div>
-                @if (invoice.status === 'OVERDUE') {
-                  <span class="badge bad">{{ 'Overdue' | t }}</span>
-                } @else if (invoice.status === 'PARTIALLY_PAID') {
-                  <span class="badge warn">{{ 'Partly paid' | t }}</span>
+                @if (invoice.status !== 'SENT') {
+                  <app-invoice-status [status]="invoice.status" />
                 }
                 <span class="amount">{{ invoice.amount | money: currency() }}</span>
               </li>
             } @empty {
-              <li><app-empty-state icon="task_alt" [heading]="'No unpaid invoices' | t" [text]="'Invoices created by recurring entries appear here until they are paid.' | t" /></li>
+              <li><app-empty-state icon="task_alt" [heading]="'No unpaid invoices' | t" /></li>
             }
           </ul>
         </section>

@@ -1,4 +1,5 @@
 import { AccountEntryType, AccountType } from '../accounts/account.models';
+import { InvoiceStatus } from '../invoices/invoice.models';
 import { RecurringFrequency, RecurringRunStatus } from '../recurring/recurring.models';
 import { TransactionType } from '../transactions/transaction.models';
 import { WorkspaceRole } from '../workspaces/workspace.models';
@@ -29,6 +30,15 @@ export const transactionTypeLabels: Record<TransactionType, string> = {
   EXPENSE: 'Expense',
   INCOME: 'Income',
   TRANSFER: 'Transfer'
+};
+
+export const invoiceStatusLabels: Record<InvoiceStatus, string> = {
+  DRAFT: 'Draft',
+  SENT: 'Sent',
+  PARTIALLY_PAID: 'Partly paid',
+  PAID: 'Paid',
+  OVERDUE: 'Overdue',
+  CANCELLED: 'Cancelled'
 };
 
 export const frequencyLabels: Record<RecurringFrequency, string> = {

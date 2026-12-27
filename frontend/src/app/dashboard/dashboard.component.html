@@ -52,7 +52,7 @@
           <div class="stat">
             <span>{{ 'Open invoices' | t }}</span>
             <strong>{{ summary.outstandingInvoiceTotal | money: summary.currency }}</strong>
-            <small><a routerLink="/reports" [queryParams]="{ tab: 'invoices' }">{{ 'Show invoices' | t }}</a></small>
+            <small><a routerLink="/invoices">{{ 'Show invoices' | t }}</a></small>
           </div>
         }
       </div>

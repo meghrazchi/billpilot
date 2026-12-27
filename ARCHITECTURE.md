@@ -79,7 +79,7 @@ flowchart TB
 - `transactions`: transaction CRUD, bulk operations, validation, and ledger updates
 - `categories`: category management and category defaults
 - `budgets`: monthly budgets and summaries
-- `invoices`: invoices, payments and reminders; overdue is derived from the due date, never stored
+- `invoices`: invoices, payments and reminders; overdue is derived from the due date, never stored. A payment can create the income transaction that books it, and removing the payment removes that transaction. `InvoicePaymentGuard` stops such a transaction from being changed or deleted on its own
 - `recurringpayments`: recurring rules and execution history; each rule runs in its own transaction, at most once per date
 - `receipts`: attachment upload, image preprocessing, OpenAI extraction, confirmation flow
 - `reports`: reporting views, insights, and CSV export
@@ -95,6 +95,7 @@ Each feature has its own folder in `frontend/src/app`, and every page is loaded 
 | `/dashboard` | Balance, income and spending, recent transactions, upcoming payments |
 | `/transactions`, `/transactions/intake` | Transaction list with dialogs for editing, receipt scanning |
 | `/accounts`, `/accounts/:accountId` | Accounts and transfers, balance history |
+| `/invoices`, `/invoices/:invoiceId` | Invoices by status, one invoice with its payments |
 | `/budgets`, `/recurring`, `/categories` | Monthly budgets, recurring rules, categories |
 | `/reports` | Overview, Spending, Cash flow and Invoices, with CSV export |
 | `/workspaces`, `/invitations/:invitationId` | Members and roles, accepting an invitation |
