@@ -18,7 +18,8 @@ data class InvoiceCreateRequest @JsonCreator constructor(
     @JsonProperty("currency") @field:NotBlank val currency: String = "USD",
     @JsonProperty("issueDate") val issueDate: LocalDate = LocalDate.now(),
     @JsonProperty("dueDate") val dueDate: LocalDate = LocalDate.now(),
-    @JsonProperty("status") val status: InvoiceStatus? = null
+    @JsonProperty("status") val status: InvoiceStatus? = null,
+    @JsonProperty("requestId") val requestId: UUID? = null
 )
 
 data class InvoiceUpdateRequest @JsonCreator constructor(
@@ -36,7 +37,12 @@ data class InvoicePaymentRequest @JsonCreator constructor(
     @JsonProperty("amount") @field:DecimalMin("0.01") val amount: BigDecimal = BigDecimal.ZERO,
     @JsonProperty("paidAt") val paidAt: LocalDate = LocalDate.now(),
     @JsonProperty("reference") val reference: String? = null,
-    @JsonProperty("transactionId") val transactionId: UUID? = null
+    /** Books the payment as income on this account. Needs [categoryId]. */
+    @JsonProperty("accountId") val accountId: UUID? = null,
+    @JsonProperty("categoryId") val categoryId: UUID? = null,
+    /** Links income that is already booked, instead of booking it again. */
+    @JsonProperty("transactionId") val transactionId: UUID? = null,
+    @JsonProperty("requestId") val requestId: UUID? = null
 )
 
 data class InvoiceReminderRequest @JsonCreator constructor(
@@ -75,6 +81,7 @@ data class InvoicePaymentResponse(
     val paidAt: LocalDate,
     val reference: String?,
     val transactionId: UUID?,
+    val accountName: String?,
     val recordedBy: String,
     val createdAt: Instant
 )
@@ -95,11 +102,21 @@ data class InvoiceDetailResponse(
     val reminders: List<InvoiceReminderResponse>
 )
 
-data class InvoiceSummaryStatsResponse(
+data class InvoicePageResponse(
+    val items: List<InvoiceResponse>,
+    val page: Int,
+    val size: Int,
+    val totalItems: Long,
+    val totalPages: Int
+)
+
+/** Unpaid invoices in one currency. Amounts in different currencies are never added up. */
+data class InvoiceSummaryResponse(
+    val currency: String,
     val openCount: Int,
+    val openTotal: BigDecimal,
     val overdueCount: Int,
-    val outstandingTotal: BigDecimal,
-    val currency: String?
+    val overdueTotal: BigDecimal
 )
 
 data class CreateInvoiceFromTemplateRequest(

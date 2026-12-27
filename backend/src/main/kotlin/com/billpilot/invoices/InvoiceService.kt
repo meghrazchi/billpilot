@@ -3,10 +3,23 @@ package com.billpilot.invoices
 import com.billpilot.recurringpayments.InvoiceTemplate
 import com.billpilot.recurringpayments.RecurringRuleRepository
 import com.billpilot.shared.tenancy.WorkspaceAccessService
+import com.billpilot.transactions.Transaction
 import com.billpilot.transactions.TransactionRepository
+import com.billpilot.transactions.TransactionRequest
+import com.billpilot.transactions.TransactionService
+import com.billpilot.transactions.TransactionType
 import com.billpilot.workspaces.Workspace
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
+import jakarta.persistence.criteria.CriteriaBuilder
+import jakarta.persistence.criteria.Predicate
+import jakarta.persistence.criteria.Root
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.http.HttpStatus
@@ -14,11 +27,15 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
-import java.math.BigDecimal
-import java.math.RoundingMode
-import java.time.Instant
-import java.time.LocalDate
-import java.util.UUID
+
+data class InvoiceQuery(
+    val statuses: Set<InvoiceStatus>,
+    val currency: String?,
+    val member: String?,
+    val search: String?,
+    val page: Int,
+    val size: Int
+)
 
 @Service
 class InvoiceService(
@@ -27,66 +44,76 @@ class InvoiceService(
     private val invoiceReminderRepository: InvoiceReminderRepository,
     private val recurringRuleRepository: RecurringRuleRepository,
     private val transactionRepository: TransactionRepository,
+    private val transactionService: TransactionService,
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceAccessService: WorkspaceAccessService
 ) {
     @Transactional(readOnly = true)
-    fun list(
-        jwt: Jwt,
-        workspaceId: UUID,
-        status: InvoiceStatus?,
-        currency: String?,
-        member: String?
-    ): List<InvoiceResponse> {
+    fun list(jwt: Jwt, workspaceId: UUID, query: InvoiceQuery): InvoicePageResponse {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val normalizedCurrency = currency?.currencyCode()
-        val normalizedMember = member?.trim()?.takeIf { it.isNotBlank() }
-        return invoiceRepository.findAll(
-            invoiceListSpec(workspaceId, status, normalizedCurrency, normalizedMember),
+        // What is still unpaid starts with the most urgent invoice, everything else with the newest.
+        val sort = if (query.statuses.isNotEmpty() && UNPAID.containsAll(query.statuses)) {
             Sort.by(Sort.Order.asc("dueDate"), Sort.Order.desc("createdAt"))
-        ).map { it.toResponse() }
+        } else {
+            Sort.by(Sort.Order.desc("issueDate"), Sort.Order.desc("createdAt"))
+        }
+        val page = query.page.coerceAtLeast(0)
+        val size = query.size.coerceIn(1, 100)
+        val result = invoiceRepository.findAll(listSpec(workspaceId, query), PageRequest.of(page, size, sort))
+        return InvoicePageResponse(
+            items = result.content.map { it.toResponse() },
+            page = page,
+            size = size,
+            totalItems = result.totalElements,
+            totalPages = result.totalPages
+        )
     }
 
-    private fun invoiceListSpec(
-        workspaceId: UUID,
-        status: InvoiceStatus?,
-        currency: String?,
-        member: String?
-    ): Specification<Invoice> = Specification { root, _, cb ->
-        val predicates = mutableListOf(cb.equal(root.get<Workspace>("workspace").get<UUID>("id"), workspaceId))
-        currency?.let { predicates += cb.equal(root.get<String>("currency"), it) }
-        member?.let { predicates += cb.equal(root.get<String>("createdBy"), it) }
-        if (status != null) {
-            val storedStatus = root.get<InvoiceStatus>("status")
-            val dueDate = root.get<LocalDate>("dueDate")
-            val today = LocalDate.now()
-            when (status) {
-                InvoiceStatus.OVERDUE -> {
-                    predicates += storedStatus.`in`(InvoiceStatus.OPEN)
-                    predicates += cb.lessThan(dueDate, today)
-                }
-                in InvoiceStatus.OPEN -> {
-                    predicates += cb.equal(storedStatus, status)
-                    predicates += cb.greaterThanOrEqualTo(dueDate, today)
-                }
-                else -> predicates += cb.equal(storedStatus, status)
+    private fun listSpec(workspaceId: UUID, query: InvoiceQuery): Specification<Invoice> {
+        val currency = query.currency?.currencyCode()
+        val member = query.member.clean()
+        val search = query.search.clean()?.lowercase()?.let { "%$it%" }
+        return Specification { root, _, cb ->
+            val predicates = mutableListOf(cb.equal(root.get<Workspace>("workspace").get<UUID>("id"), workspaceId))
+            currency?.let { predicates += cb.equal(root.get<String>("currency"), it) }
+            member?.let { predicates += cb.equal(root.get<String>("createdBy"), it) }
+            search?.let {
+                predicates += cb.or(
+                    cb.like(cb.lower(root.get("customerName")), it),
+                    cb.like(cb.lower(cb.coalesce(root.get("description"), "")), it)
+                )
             }
+            if (query.statuses.isNotEmpty()) {
+                predicates += cb.or(*query.statuses.map { hasStatus(root, cb, it) }.toTypedArray())
+            }
+            cb.and(*predicates.toTypedArray())
         }
-        cb.and(*predicates.toTypedArray())
+    }
+
+    /** Matches [Invoice.statusOn] for today. */
+    private fun hasStatus(root: Root<Invoice>, cb: CriteriaBuilder, status: InvoiceStatus): Predicate {
+        val stored = root.get<InvoiceStatus>("status")
+        val dueDate = root.get<LocalDate>("dueDate")
+        val today = LocalDate.now()
+        return when (status) {
+            InvoiceStatus.OVERDUE -> cb.and(stored.`in`(InvoiceStatus.OPEN), cb.lessThan(dueDate, today))
+            in InvoiceStatus.OPEN -> cb.and(cb.equal(stored, status), cb.greaterThanOrEqualTo(dueDate, today))
+            else -> cb.equal(stored, status)
+        }
     }
 
     @Transactional(readOnly = true)
     fun detail(jwt: Jwt, workspaceId: UUID, invoiceId: UUID): InvoiceDetailResponse {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val invoice = requireInvoice(workspaceId, invoiceId)
-        val payments = invoicePaymentRepository.findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId).map { it.toResponse() }
-        val reminders = invoiceReminderRepository.findByInvoiceIdOrderBySentAtDesc(invoiceId).map { it.toResponse() }
-        return InvoiceDetailResponse(invoice = invoice.toResponse(), payments = payments, reminders = reminders)
+        return requireInvoice(workspaceId, invoiceId).toDetailResponse()
     }
 
     @Transactional
     fun create(jwt: Jwt, workspaceId: UUID, request: InvoiceCreateRequest): InvoiceResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        request.requestId
+            ?.let { invoiceRepository.findByWorkspaceIdAndRequestId(workspaceId, it) }
+            ?.let { return it.toResponse() }
         val workspace = requireWorkspace(workspaceId)
         validateDates(request.issueDate, request.dueDate)
         val now = Instant.now()
@@ -104,6 +131,7 @@ class InvoiceService(
                 dueDate = request.dueDate,
                 status = request.status?.takeIf { it == InvoiceStatus.DRAFT } ?: InvoiceStatus.SENT,
                 source = InvoiceSource.MANUAL,
+                requestId = request.requestId,
                 createdBy = jwt.subject,
                 createdAt = now,
                 updatedAt = now
@@ -121,11 +149,16 @@ class InvoiceService(
         if (amount < invoice.paidAmount) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "The amount cannot be less than what has already been paid")
         }
+        val currency = request.currency.currencyCode()
+        if (currency != invoice.currency && invoicePaymentRepository.existsByInvoiceId(invoiceId)) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "The currency cannot change after a payment")
+        }
+        if (request.status == InvoiceStatus.CANCELLED) requireCancellable(invoice)
         invoice.customerName = request.customerName.required("Customer name is required")
         invoice.description = request.description.clean()
         invoice.notes = request.notes.clean()
         invoice.totalAmount = amount
-        invoice.currency = request.currency.currencyCode()
+        invoice.currency = currency
         invoice.issueDate = request.issueDate
         invoice.dueDate = request.dueDate
         request.status?.storable()?.let { invoice.status = it }
@@ -138,6 +171,7 @@ class InvoiceService(
     fun cancel(jwt: Jwt, workspaceId: UUID, invoiceId: UUID): InvoiceResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val invoice = requireInvoice(workspaceId, invoiceId)
+        requireCancellable(invoice)
         invoice.status = InvoiceStatus.CANCELLED
         invoice.updatedAt = Instant.now()
         return invoice.toResponse()
@@ -146,33 +180,41 @@ class InvoiceService(
     @Transactional
     fun delete(jwt: Jwt, workspaceId: UUID, invoiceId: UUID) {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
-        invoiceRepository.delete(requireInvoice(workspaceId, invoiceId))
+        val invoice = requireInvoice(workspaceId, invoiceId)
+        if (invoicePaymentRepository.existsByInvoiceId(invoiceId)) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "Remove the payments before you delete this invoice")
+        }
+        invoiceRepository.delete(invoice)
     }
 
     @Transactional
     fun recordPayment(jwt: Jwt, workspaceId: UUID, invoiceId: UUID, request: InvoicePaymentRequest): InvoiceDetailResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val invoice = requireInvoice(workspaceId, invoiceId)
+        if (request.requestId != null && invoicePaymentRepository.existsByInvoiceIdAndRequestId(invoiceId, request.requestId)) {
+            return invoice.toDetailResponse()
+        }
         if (invoice.status == InvoiceStatus.CANCELLED) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancelled invoices cannot receive payments")
         }
+        if (invoice.status == InvoiceStatus.DRAFT) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Mark the invoice as sent before you record a payment")
+        }
         val amount = request.amount.money()
         if (invoice.paidAmount.add(amount) > invoice.totalAmount) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment exceeds invoice outstanding balance")
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "The payment is higher than the amount still open")
         }
 
-        val transaction = request.transactionId?.let { id ->
-            transactionRepository.findByIdAndWorkspaceId(id, workspaceId)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Referenced transaction not found")
-        }
-        val payment = invoicePaymentRepository.save(
+        invoicePaymentRepository.save(
             InvoicePayment(
                 workspace = invoice.workspace,
                 invoice = invoice,
                 amount = amount,
                 paidAt = request.paidAt,
                 reference = request.reference.clean(),
-                transaction = transaction,
+                transaction = transactionFor(jwt, workspaceId, invoice, amount, request),
+                ownsTransaction = request.accountId != null,
+                requestId = request.requestId,
                 recordedBy = jwt.subject,
                 createdAt = Instant.now()
             )
@@ -183,13 +225,61 @@ class InvoiceService(
         if (invoice.status == InvoiceStatus.PAID) {
             invoice.settledAt = request.paidAt
         }
-        val payments = invoicePaymentRepository.findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId).map { it.toResponse() }
-        val reminders = invoiceReminderRepository.findByInvoiceIdOrderBySentAtDesc(invoiceId).map { it.toResponse() }
-        return InvoiceDetailResponse(
-            invoice = invoice.toResponse(),
-            payments = listOf(payment.toResponse()) + payments.filterNot { it.id == payment.id },
-            reminders = reminders
-        )
+        return invoice.toDetailResponse()
+    }
+
+    /** Undoes a payment, including the income it booked on an account. */
+    @Transactional
+    fun removePayment(jwt: Jwt, workspaceId: UUID, invoiceId: UUID, paymentId: UUID): InvoiceDetailResponse {
+        workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
+        val invoice = requireInvoice(workspaceId, invoiceId)
+        val payment = invoicePaymentRepository.findByIdAndInvoiceId(paymentId, invoiceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found")
+        val ownTransactionId = payment.transaction?.id?.takeIf { payment.ownsTransaction }
+        // The payment has to be gone first, because it protects its transaction from being deleted.
+        invoicePaymentRepository.delete(payment)
+        invoicePaymentRepository.flush()
+        ownTransactionId?.let { transactionService.delete(jwt, workspaceId, it) }
+
+        invoice.paidAmount = invoice.paidAmount.subtract(payment.amount).max(BigDecimal.ZERO).money()
+        invoice.updatedAt = Instant.now()
+        normalizePaymentState(invoice)
+        return invoice.toDetailResponse()
+    }
+
+    private fun transactionFor(
+        jwt: Jwt,
+        workspaceId: UUID,
+        invoice: Invoice,
+        amount: BigDecimal,
+        request: InvoicePaymentRequest
+    ): Transaction? {
+        if (request.accountId != null && request.transactionId != null) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose either an account or an existing transaction")
+        }
+        val transactionId = when {
+            request.accountId != null -> transactionService.create(
+                jwt,
+                workspaceId,
+                TransactionRequest(
+                    accountId = request.accountId,
+                    type = TransactionType.INCOME,
+                    categoryId = request.categoryId,
+                    amount = amount,
+                    currency = invoice.currency,
+                    date = request.paidAt,
+                    description = invoice.customerName,
+                    notes = request.reference
+                )
+            ).id
+            else -> request.transactionId ?: return null
+        }
+        val transaction = transactionRepository.findByIdAndWorkspaceId(transactionId, workspaceId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found")
+        if (transaction.type != TransactionType.INCOME || transaction.currency != invoice.currency) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "The transaction must be income in the invoice currency")
+        }
+        return transaction
     }
 
     @Transactional
@@ -197,7 +287,7 @@ class InvoiceService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val invoice = requireInvoice(workspaceId, invoiceId)
         val now = Instant.now()
-        val reminder = invoiceReminderRepository.save(
+        invoiceReminderRepository.save(
             InvoiceReminder(
                 workspace = invoice.workspace,
                 invoice = invoice,
@@ -212,35 +302,27 @@ class InvoiceService(
         invoice.reminderCount += 1
         invoice.lastReminderAt = now
         invoice.updatedAt = now
-        val payments = invoicePaymentRepository.findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId).map { it.toResponse() }
-        val reminders = invoiceReminderRepository.findByInvoiceIdOrderBySentAtDesc(invoiceId).map { it.toResponse() }
-        return InvoiceDetailResponse(
-            invoice = invoice.toResponse(),
-            payments = payments,
-            reminders = listOf(reminder.toResponse()) + reminders.filterNot { it.id == reminder.id }
-        )
+        return invoice.toDetailResponse()
     }
 
     @Transactional(readOnly = true)
-    fun summary(jwt: Jwt, workspaceId: UUID, currency: String?): InvoiceSummaryStatsResponse {
+    fun summary(jwt: Jwt, workspaceId: UUID): List<InvoiceSummaryResponse> {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val normalizedCurrency = currency?.currencyCode()
-        val invoices = when (normalizedCurrency) {
-            null -> invoiceRepository.findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId, InvoiceStatus.OPEN)
-            else -> invoiceRepository.findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
-                workspaceId,
-                InvoiceStatus.OPEN,
-                normalizedCurrency
-            )
-        }
-        val overdueCount = invoices.count { it.dueDate.isBefore(LocalDate.now()) }
-        val outstanding = invoices.sumOf { (it.totalAmount - it.paidAmount).max(BigDecimal.ZERO).money() }.money()
-        return InvoiceSummaryStatsResponse(
-            openCount = invoices.size,
-            overdueCount = overdueCount,
-            outstandingTotal = outstanding,
-            currency = normalizedCurrency
-        )
+        val today = LocalDate.now()
+        return invoiceRepository
+            .findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId, InvoiceStatus.OPEN)
+            .groupBy { it.currency }
+            .toSortedMap()
+            .map { (currency, open) ->
+                val overdue = open.filter { it.statusOn(today) == InvoiceStatus.OVERDUE }
+                InvoiceSummaryResponse(
+                    currency = currency,
+                    openCount = open.size,
+                    openTotal = open.sumOf { it.outstanding() },
+                    overdueCount = overdue.size,
+                    overdueTotal = overdue.sumOf { it.outstanding() }.money()
+                )
+            }
     }
 
     @Transactional(readOnly = true)
@@ -339,6 +421,12 @@ class InvoiceService(
         invoiceRepository.findByIdAndWorkspaceId(invoiceId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found")
 
+    private fun requireCancellable(invoice: Invoice) {
+        if (invoice.status == InvoiceStatus.PAID) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "A paid invoice cannot be cancelled")
+        }
+    }
+
     private fun validateDates(issueDate: LocalDate, dueDate: LocalDate) {
         if (dueDate.isBefore(issueDate)) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Due date cannot be before issue date")
@@ -389,8 +477,18 @@ class InvoiceService(
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 
+    private fun Invoice.outstanding(): BigDecimal = totalAmount.subtract(paidAmount).max(BigDecimal.ZERO).money()
+
+    private fun Invoice.toDetailResponse(): InvoiceDetailResponse {
+        val invoiceId = id ?: throw IllegalStateException("Invoice ID is missing")
+        return InvoiceDetailResponse(
+            invoice = toResponse(),
+            payments = invoicePaymentRepository.findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId).map { it.toResponse() },
+            reminders = invoiceReminderRepository.findByInvoiceIdOrderBySentAtDesc(invoiceId).map { it.toResponse() }
+        )
+    }
+
     private fun Invoice.toResponse(): InvoiceResponse {
-        val outstanding = totalAmount.subtract(paidAmount).max(BigDecimal.ZERO).money()
         return InvoiceResponse(
             id = id ?: throw IllegalStateException("Invoice ID is missing"),
             tenantId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
@@ -399,7 +497,7 @@ class InvoiceService(
             notes = notes,
             amount = totalAmount.money(),
             paidAmount = paidAmount.money(),
-            outstandingAmount = outstanding,
+            outstandingAmount = outstanding(),
             currency = currency,
             issueDate = issueDate,
             dueDate = dueDate,
@@ -423,6 +521,7 @@ class InvoiceService(
             paidAt = paidAt,
             reference = reference,
             transactionId = transaction?.id,
+            accountName = transaction?.account?.name,
             recordedBy = recordedBy,
             createdAt = createdAt
         )
@@ -437,4 +536,8 @@ class InvoiceService(
             sentBy = sentBy,
             sentAt = sentAt
         )
+
+    private companion object {
+        val UNPAID = InvoiceStatus.OPEN + InvoiceStatus.OVERDUE
+    }
 }

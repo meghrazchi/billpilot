@@ -25,7 +25,8 @@ class TransactionService(
     private val transactionLedgerService: TransactionLedgerService,
     private val transactionValidationService: TransactionValidationService,
     private val workspaceRepository: WorkspaceRepository,
-    private val workspaceAccessService: WorkspaceAccessService
+    private val workspaceAccessService: WorkspaceAccessService,
+    private val transactionGuards: List<TransactionGuard>
 ) {
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID, query: TransactionQuery): TransactionPageResponse {
@@ -174,6 +175,10 @@ class TransactionService(
         )
         transactionLedgerService.reverse(transaction)
         val resolved = transactionValidationService.resolveForRequest(workspaceId, request)
+        val sameMoney = resolved.amount.compareTo(transaction.amount) == 0 &&
+            resolved.currency == transaction.currency &&
+            request.type == transaction.type
+        if (!sameMoney) requireChangeable(listOf(transaction))
 
         val newAttachmentUrl = request.attachmentUrl.clean()?.requireSafeLink()
         val oldAttachmentUrl = transaction.attachmentUrl.clean()
@@ -200,6 +205,7 @@ class TransactionService(
     fun delete(jwt: Jwt, workspaceId: UUID, transactionId: UUID) {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
+        requireChangeable(listOf(transaction))
         transactionLedgerService.lockAccounts(workspaceId, listOf(transaction))
         transactionLedgerService.reverse(transaction)
         transactionRepository.delete(transaction)
@@ -229,12 +235,18 @@ class TransactionService(
     fun bulkDelete(jwt: Jwt, workspaceId: UUID, request: BulkDeleteTransactionsRequest): BulkActionResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
+        requireChangeable(transactions)
         transactionLedgerService.lockAccounts(workspaceId, transactions)
         transactions.forEach { transaction ->
             transactionLedgerService.reverse(transaction)
             transactionRepository.delete(transaction)
         }
         return BulkActionResponse(deleted = transactions.size)
+    }
+
+    private fun requireChangeable(transactions: Collection<Transaction>) {
+        val ids = transactions.mapNotNull { it.id }
+        transactionGuards.forEach { it.requireChangeable(ids) }
     }
 
     private fun requireTransaction(workspaceId: UUID, transactionId: UUID): Transaction =

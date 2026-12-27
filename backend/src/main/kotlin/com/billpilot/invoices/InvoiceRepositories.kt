@@ -9,6 +9,7 @@ import java.util.UUID
 
 interface InvoiceRepository : JpaRepository<Invoice, UUID>, JpaSpecificationExecutor<Invoice> {
     fun findByIdAndWorkspaceId(id: UUID, workspaceId: UUID): Invoice?
+    fun findByWorkspaceIdAndRequestId(workspaceId: UUID, requestId: UUID): Invoice?
     fun findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId: UUID, status: Collection<InvoiceStatus>): List<Invoice>
     fun findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
         workspaceId: UUID,
@@ -46,6 +47,10 @@ interface InvoiceRepository : JpaRepository<Invoice, UUID>, JpaSpecificationExec
 
 interface InvoicePaymentRepository : JpaRepository<InvoicePayment, UUID> {
     fun findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId: UUID): List<InvoicePayment>
+    fun findByIdAndInvoiceId(id: UUID, invoiceId: UUID): InvoicePayment?
+    fun existsByInvoiceId(invoiceId: UUID): Boolean
+    fun existsByInvoiceIdAndRequestId(invoiceId: UUID, requestId: UUID): Boolean
+    fun existsByTransactionIdIn(transactionIds: Collection<UUID>): Boolean
 }
 
 interface InvoiceReminderRepository : JpaRepository<InvoiceReminder, UUID> {

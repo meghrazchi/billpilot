@@ -116,6 +116,9 @@ class Invoice(
     @Column(nullable = false)
     var updatedAt: Instant = Instant.now(),
 
+    /** Chosen by the client, so repeating a request does not create a second invoice. */
+    var requestId: UUID? = null,
+
     @Version
     @Column(nullable = false)
     var version: Long = 0
@@ -157,6 +160,12 @@ class InvoicePayment(
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "transaction_id")
     var transaction: Transaction? = null,
+
+    /** True when this payment created the transaction, which is then removed with it. */
+    @Column(nullable = false)
+    var ownsTransaction: Boolean = false,
+
+    var requestId: UUID? = null,
 
     @Column(nullable = false)
     var recordedBy: String,
