@@ -37,7 +37,7 @@ import { InvoiceService } from './invoice.service';
             <mat-label>{{ 'Date' | t }}</mat-label>
             <input matInput name="date" type="date" [(ngModel)]="paidAt" required />
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" class="account" subscriptSizing="dynamic">
             <mat-label>{{ 'Received in' | t }}</mat-label>
             <mat-select name="account" [ngModel]="accountId()" (ngModelChange)="accountId.set($event)">
               @for (account of accountOptions(); track account.id) {
@@ -65,7 +65,8 @@ import { InvoiceService } from './invoice.service';
       </mat-dialog-content>
       <app-dialog-actions [saving]="saving()" [error]="error()" [invalid]="form.invalid || !accounts.accountsQuery.isSuccess()" />
     </form>
-  `
+  `,
+  styles: `.account { margin-block: 4px 12px; }`
 })
 export class PaymentDialogComponent extends FormDialog {
   private readonly invoices = inject(InvoiceService);
