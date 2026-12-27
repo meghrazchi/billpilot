@@ -49,3 +49,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag billpilot:ci backend
+      - name: Check that the image can convert iPhone photos
+        run: docker run --rm --entrypoint sh billpilot:ci -c 'command -v heif-convert'
