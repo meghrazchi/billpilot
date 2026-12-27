@@ -10,19 +10,19 @@ Related docs:
 ### Required
 - Git
 - Java 17+
-- Node.js 20+ with npm
+- Node.js 22 with npm
 - Docker + Docker Compose (recommended for backend + PostgreSQL)
 
 ### External services
 - Auth0 tenant with SPA + API configuration
-- Resend API key for invitation emails
-- OpenAI API key for receipt extraction
+- Optional: Resend API key for invitation emails
+- Optional: OpenAI API key for receipt extraction
 
 ## 2) Clone repository
 
 ```bash
 git clone <your-repo-url>
-cd pilot-bill
+cd billpilot
 ```
 
 ## 3) Local development
@@ -37,16 +37,15 @@ docker compose up --build
 
 Validate:
 - API health: `http://localhost:8080/health`
-- Public API check: `http://localhost:8080/api/public`
 
-Minimum `.env` values to update:
-- `AUTH0_ISSUER_URI`
-- `AUTH0_AUDIENCE`
+Set these in `.env` first:
+- `AUTH0_ISSUER_URI`, with a trailing slash
 - `AUTH0_CLIENT_ID`
-- `AUTH0_DATABASE_CONNECTION`
-- `RESEND_API_KEY`
-- `RESEND_FROM_EMAIL`
-- `OPENAI_API_KEY` (required only for receipt extraction)
+- `AUTH0_AUDIENCE`, if yours is not `https://billpilot-api`
+- `OPENAI_API_KEY`, only for receipt extraction
+- `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, only for invitation emails
+
+Uploaded receipts are kept in the `uploads` Docker volume. `docker compose down -v` deletes that volume and the database.
 
 ### 3.2 Backend (run app directly)
 
@@ -58,16 +57,15 @@ cp .env.example .env
 ./gradlew bootRun
 ```
 
-Set:
-- `DB_URL`
-- `DB_USERNAME`
-- `DB_PASSWORD`
+`bootRun` uses the `dev` profile, which fills in local defaults for the database, Auth0 and allowed origins. Values in `.env` override them. Set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` if your database is not `billpilot` on `localhost:5432`.
+
+Converting iPhone photos (HEIC) outside Docker needs `sips` (included with macOS), `heif-convert` or `ffmpeg`.
 
 ### 3.3 Frontend
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
@@ -82,18 +80,22 @@ Notes:
 
 1. Auth0 login succeeds.
 2. Workspaces page loads.
-3. Protected routes redirect to onboarding when user has no workspace.
+3. A new user is asked to create a workspace first.
 4. Reports render data for at least one workspace.
 5. Receipt upload and extraction works when `OPENAI_API_KEY` is set.
 
 ## 4) Backend environment variables
 
-Values are loaded from `backend/.env`.
+Docker Compose and `bootRun` read these from `backend/.env`. When you run the jar or image yourself, pass them as environment variables.
+
+Outside the `dev` profile the app refuses to start without these: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `FRONTEND_BASE_URL`, `AUTH0_ISSUER_URI`, `AUTH0_AUDIENCE` and `AUTH0_CLIENT_ID`.
 
 ### Core
 - `SERVER_PORT` (default `8080`)
-- `FRONTEND_BASE_URL`
-- `ATTACHMENTS_DIR`
+- `FRONTEND_BASE_URL`: address of the web app, used in emails
+- `CORS_ALLOWED_ORIGINS`: comma-separated origins that may call the API from a browser (default: `FRONTEND_BASE_URL`)
+- `ATTACHMENTS_DIR`: where uploads are stored (`/data/uploads` in the image)
+- `ATTACHMENTS_MAX_FILE_SIZE` (default `15MB`) and `ATTACHMENTS_MAX_REQUEST_SIZE` (default `16MB`): raise both together
 
 ### Database
 - `POSTGRES_DB`
@@ -103,7 +105,7 @@ Values are loaded from `backend/.env`.
 - Optional overrides for direct app run: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 
 ### JPA + migrations
-- `JPA_DDL_AUTO`
+- `JPA_DDL_AUTO` (default `validate`)
 - `FLYWAY_ENABLED`
 
 ### Connection pool
@@ -116,7 +118,7 @@ Values are loaded from `backend/.env`.
 ### Auth0
 - `AUTH0_ISSUER_URI`
 - `AUTH0_AUDIENCE`
-- `AUTH0_ROLES_CLAIM`
+- `AUTH0_ROLES_CLAIM` (optional)
 - `AUTH0_CLIENT_ID`
 - `AUTH0_DATABASE_CONNECTION`
 
@@ -137,13 +139,14 @@ Values are loaded from `backend/.env`.
    npm ci
    npm run build
    ```
-2. Publish static frontend build (`dist/...`) behind a web server.
+2. Publish the contents of the `browser` folder inside `dist/` behind a web server.
 3. Build and run backend image:
    ```bash
    cd backend
    docker build -t billpilot-backend:latest .
    ```
-4. Route `/api` traffic to backend service.
+4. Run it with the required variables from section 4 and a volume mounted at `/data/uploads`. Without the volume, receipts are lost when the container is replaced.
+5. Route `/api` traffic to the backend service.
 
 Example Nginx mapping:
 
@@ -154,6 +157,7 @@ location / {
 
 location /api/ {
   proxy_pass http://127.0.0.1:8080/api/;
+  client_max_body_size 16m;
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
@@ -167,19 +171,19 @@ location /api/ {
 3. Inject backend env vars via secret manager.
 4. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` for managed Postgres.
 5. Update Auth0 callback/logout/web-origin settings to production URLs.
-6. Set `FRONTEND_BASE_URL` and verified `RESEND_FROM_EMAIL`.
+6. Set `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS` and a verified `RESEND_FROM_EMAIL`.
+7. Mount persistent storage at `/data/uploads` and run a single instance. Uploads are stored on local disk, so instances cannot share them yet.
 
 ## 6) Auth0 production checklist
 
 1. Frontend and backend audience must match exactly.
-2. Configure Auth0 roles claim to match `AUTH0_ROLES_CLAIM`.
-3. Ensure RBAC is enabled and permissions are added to access tokens.
-4. Verify roles/permissions against [PERMISSIONS.md](PERMISSIONS.md).
+2. Deploy the post-login Action from [PERMISSIONS.md](PERMISSIONS.md) that adds the email claims.
+3. Set the callback, logout and web origin URLs to your production address.
 
 ## 7) Operations recommendations
 
-1. Use `JPA_DDL_AUTO=validate` in production.
-2. Keep Flyway enabled and migrations versioned.
+1. Keep `JPA_DDL_AUTO=validate`. Flyway makes every schema change.
+2. Back up the database and the uploads together.
 3. Keep secrets out of committed env files.
 4. Add centralized logs and alerting.
 5. Monitor `/health` and service-level probes.
@@ -189,6 +193,14 @@ location /api/ {
 ### Frontend cannot reach backend
 - Confirm backend is running on `http://localhost:8080`.
 - Confirm frontend was started with `npm start` (proxy enabled).
+
+### The backend stops at startup
+- The log names the missing setting. See the required list in section 4.
+
+### An invited person cannot accept
+- Check that the post-login Action is deployed, then have them sign in again.
+- Check that their Auth0 email address is verified and matches the invitation.
+- Invitations expire after seven days. Send a new one.
 
 ### 401/403 on authenticated routes
 - Check Auth0 issuer/audience/client values in frontend and backend.

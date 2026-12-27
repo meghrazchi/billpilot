@@ -14,14 +14,15 @@ Spring Boot API for workspace-scoped financial operations.
 
 ## Package structure
 
-- `com.billpilot.shared.security`: JWT validation, authorities mapping, security endpoints
+- `com.billpilot.shared`: JWT validation, workspace access checks, email and error handling
 - `com.billpilot.workspaces`: workspace lifecycle, invitations, membership roles
 - `com.billpilot.accounts`: account and transfer logic
 - `com.billpilot.transactions`: transaction CRUD and bulk operations
 - `com.billpilot.categories`: category management and insights helpers
 - `com.billpilot.budgets`: budget CRUD and summaries
+- `com.billpilot.invoices`: invoices, payments and reminders
 - `com.billpilot.recurringpayments`: recurring rules and execution runs
-- `com.billpilot.receipts`: attachments and extraction flow
+- `com.billpilot.receipts`: private attachments, HEIC conversion and extraction flow
 - `com.billpilot.reports`: reporting endpoints and export
 - `com.billpilot.dashboard`: dashboard summary endpoint
 - `com.billpilot.health`: health endpoint
@@ -34,7 +35,7 @@ cp .env.example .env
 
 Key env variables:
 - DB: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`
-- App: `SERVER_PORT`, `FRONTEND_BASE_URL`, `ATTACHMENTS_DIR`
+- App: `SERVER_PORT`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`, `ATTACHMENTS_DIR`, `ATTACHMENTS_MAX_FILE_SIZE`
 - Auth0: `AUTH0_ISSUER_URI`, `AUTH0_AUDIENCE`, `AUTH0_ROLES_CLAIM`, `AUTH0_CLIENT_ID`, `AUTH0_DATABASE_CONNECTION`
 - Integrations: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_VISION_DETAIL`
 
@@ -55,7 +56,7 @@ Health:
 ./gradlew bootRun
 ```
 
-When running directly, ensure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` are set.
+This uses the `dev` profile, which supplies local defaults. Other ways of starting the app need every required setting; see [INSTALL.md](../INSTALL.md).
 
 ## Tests
 
@@ -63,11 +64,13 @@ When running directly, ensure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` are set.
 ./gradlew test
 ```
 
+The tests start PostgreSQL 16 in Docker through Testcontainers and apply the real migrations, so Docker must be running.
+
 ## Auth0 notes
 
-- Auth0 roles are expected in `https://billpilot.com/roles`.
+- Access tokens need the `https://billpilot.com/email` and `https://billpilot.com/email_verified` claims, or invitations cannot be accepted.
 - API audience must match `AUTH0_AUDIENCE`.
-- See [../PERMISSIONS.md](../PERMISSIONS.md) for role/permission configuration.
+- See [../PERMISSIONS.md](../PERMISSIONS.md) for the setup and the workspace roles.
 
 ## Integration behavior
 

@@ -12,12 +12,12 @@ BillPilot is a workspace-based finance app for small teams. It keeps accounts, t
 | --- | --- | :-: | :-: |
 | Workspaces | Create workspaces, invite members, assign roles | ✅ | ✅ |
 | Accounts | Manage accounts, transfer between them, view balance history | ✅ | ✅ |
-| Transactions | Filter, search, tag, edit, and update or delete in bulk | ✅ | ✅ |
+| Transactions | Search, filter, add and edit, and update or delete in bulk | ✅ | ✅ |
 | Categories | Manage income and expense categories, view usage insights | ✅ | ✅ |
 | Budgets | Set monthly budgets per category and compare them with spending | ✅ | ✅ |
 | Recurring rules | Generate transactions or invoices weekly, monthly or yearly | ✅ | ✅ |
 | Receipts | Upload an image, extract its fields with OpenAI, review and save as a transaction | ✅ | ✅ |
-| Reports | Overview, cash flow, budgets, invoices, risk, forecast and operations, with CSV export | ✅ | ✅ |
+| Reports | Overview, spending, cash flow and invoices, with CSV export | ✅ | ✅ |
 | Invoices | Create and edit invoices, record payments, log reminders | ✅ | Reports only |
 
 The interface is available in English and German.
@@ -66,7 +66,7 @@ cd billpilot
 cp backend/.env.example backend/.env
 ```
 
-Set the `AUTH0_*` values in `backend/.env`, then put the matching domain, client ID and audience in `frontend/src/app/auth/auth0.config.ts`. Both sides must use the same tenant and audience.
+Set the `AUTH0_*` values in `backend/.env`, and add the Auth0 Action from [PERMISSIONS.md](PERMISSIONS.md), which invitations depend on. Then put the matching domain, client ID and audience in `frontend/src/app/auth/auth0.config.ts`. Both sides must use the same tenant and audience.
 
 ### 2. Start the backend and database
 
@@ -91,15 +91,7 @@ Open `http://localhost:4200`, sign in and create your first workspace. The dev s
 
 ### Using receipt extraction
 
-`docker-compose.yml` does not yet pass the OpenAI settings to the app container. To use receipt extraction, set `OPENAI_API_KEY` in `backend/.env` and run only the database in Docker:
-
-```bash
-cd backend
-docker compose up -d postgres
-./gradlew bootRun
-```
-
-If the app container is already running, stop it first with `docker compose stop app`, because both use port 8080.
+Set `OPENAI_API_KEY` in `backend/.env` and restart the backend. Receipt images are then sent to OpenAI to read their fields.
 
 ## Tests
 
@@ -108,7 +100,7 @@ cd backend && ./gradlew test
 cd frontend && npm test
 ```
 
-Automated coverage is still small. The [roadmap](docs/ROADMAP.md) covers how it will grow.
+The backend tests start PostgreSQL in Docker, so Docker must be running. GitHub Actions runs both suites, the production build and the backend image build on every pull request.
 
 ## Project structure
 
@@ -126,13 +118,13 @@ billpilot/
 
 ## Known limitations
 
-- Do not leave recurring rules active on real data: a due rule can currently generate duplicate records.
-- The production frontend build (`npm run build`) currently fails its bundle size limits. The development server is not affected.
-- Uploaded receipts are stored inside the app container under Docker Compose, so they are lost when it is recreated.
+- Invoices can only be created through the API. The interface shows them in reports.
+- Uploads are stored on local disk, so only one backend instance can run at a time.
+- A monthly rule that starts on the 29th, 30th or 31st moves to an earlier day after a shorter month and stays there.
 - Totals do not convert between currencies. Use one currency per workspace for meaningful dashboard and report figures.
 - Invoice reminders are logged but not sent.
 
-Fixes for these are scheduled in the [roadmap](docs/ROADMAP.md).
+See the [roadmap](docs/ROADMAP.md) for what comes next.
 
 ## Documentation
 

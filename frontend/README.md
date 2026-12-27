@@ -8,21 +8,23 @@ Angular 19 application for workspace-aware financial operations.
 - Angular Material + CDK
 - Auth0 Angular SDK
 - TanStack Query (Angular)
-- Chart.js / ng2-charts
+- Chart.js
 - Vitest (unit tests)
 
 ## Key app areas
 
-- Authentication and role handling: `src/app/auth`
+- Sign-in: `src/app/auth`
+- Shared components and the design system: `src/app/shared`, `src/styles.scss`
+- English and German texts: `src/app/i18n`
 - Workspace onboarding and invitation acceptance: `src/app/workspaces`
-- Domain modules: `accounts`, `transactions`, `categories`, `budgets`, `recurring`, `receipts`, `reports`
+- Domain modules: `dashboard`, `accounts`, `transactions`, `categories`, `budgets`, `recurring`, `receipts`, `reports`
 
 ## Local development
 
 Install dependencies:
 
 ```bash
-npm install
+npm ci
 ```
 
 Run dev server (includes API proxy):
@@ -46,8 +48,6 @@ Required values:
 - `domain`
 - `clientId`
 - `audience`
-- `rolesClaim`
-- `databaseConnection`
 
 ## Build
 
@@ -68,3 +68,10 @@ Watch mode:
 ```bash
 npm run test:watch
 ```
+
+## Adding a page
+
+- Load it on demand in `app.routes.ts`, and use `OnPush` change detection.
+- Build it from the components in `src/app/shared/ui` and the classes in `src/styles.scss` before adding new styles.
+- Show loading, empty and error states with `app-query-state` and `app-empty-state`.
+- Write texts in English with the `t` pipe and add the German version to `src/app/i18n/de.ts`. A test fails if one is missing.

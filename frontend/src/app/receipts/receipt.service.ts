@@ -33,12 +33,6 @@ export class ReceiptService {
     );
   }
 
-  getExtraction(extractionId: string): Promise<ReceiptExtractionResponse> {
-    return lastValueFrom(
-      this.http.get<ReceiptExtractionResponse>(`/api/receipts/extractions/${extractionId}`)
-    );
-  }
-
   confirmTransaction(extractionId: string, request: ConfirmReceiptTransactionRequest): Promise<ConfirmReceiptTransactionResponse> {
     return lastValueFrom(
       this.http.post<ConfirmReceiptTransactionResponse>(

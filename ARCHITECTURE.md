@@ -36,12 +36,13 @@ The browser talks to the Angular app, which handles authentication through Auth0
 ```mermaid
 flowchart TB
     subgraph Backend["backend/src/main/kotlin/com/billpilot"]
-      Security[shared.security]
+      Security[shared]
       Workspaces[workspaces]
       Accounts[accounts]
       Categories[categories]
       Transactions[transactions]
       Budgets[budgets]
+      Invoices[invoices]
       Recurring[recurringpayments]
       Receipts[receipts]
       Reports[reports]
@@ -54,6 +55,7 @@ flowchart TB
     Security --> Categories
     Security --> Transactions
     Security --> Budgets
+    Security --> Invoices
     Security --> Recurring
     Security --> Receipts
     Security --> Reports
@@ -63,84 +65,56 @@ flowchart TB
     Categories --> Transactions
     Transactions --> Reports
     Budgets --> Reports
-    Recurring --> Reports
+    Recurring --> Transactions
+    Recurring --> Invoices
+    Invoices --> Reports
     Receipts --> Transactions
 ```
 
 ### Backend responsibilities
 
-- `shared.security`: JWT validation, authority mapping, security endpoints
+- `shared`: JWT validation, workspace access checks, email, error handling
 - `workspaces`: workspace lifecycle, invitations, and membership roles
 - `accounts`: account CRUD, transfers, and balance history
 - `transactions`: transaction CRUD, bulk operations, validation, and ledger updates
 - `categories`: category management and category defaults
 - `budgets`: monthly budgets and summaries
-- `recurringpayments`: recurring rules and execution history
+- `invoices`: invoices, payments and reminders; overdue is derived from the due date, never stored
+- `recurringpayments`: recurring rules and execution history; each rule runs in its own transaction, at most once per date
 - `receipts`: attachment upload, image preprocessing, OpenAI extraction, confirmation flow
 - `reports`: reporting views, insights, and CSV export
 - `dashboard`: summary metrics for the main dashboard
 - `health`: health endpoint for readiness checks
 
-## 3) Frontend Module Map
+## 3) Frontend Structure
 
-```mermaid
-flowchart TB
-    subgraph Frontend["frontend/src/app"]
-      Router[Routes + Guards]
-      Auth[Auth0 + Role Guard]
-      Onboarding[Workspace Onboarding Guard]
-      Home[Home]
-      Dashboard[Dashboard]
-      Profile[Profile]
-      Workspaces[Workspaces]
-      Accounts[Accounts]
-      Categories[Categories]
-      Transactions[Transactions]
-      Budgets[Budgets]
-      Recurring[Recurring]
-      Receipts[Receipt Intake]
-      Reports[Reports]
-      Roles[Role Demo Pages]
-      Unauthorized[Unauthorized]
-    end
+Each feature has its own folder in `frontend/src/app`, and every page is loaded on demand.
 
-    Router --> Home
-    Router --> Auth
-    Router --> Onboarding
-    Router --> Dashboard
-    Router --> Profile
-    Router --> Workspaces
-    Router --> Accounts
-    Router --> Categories
-    Router --> Transactions
-    Router --> Budgets
-    Router --> Recurring
-    Router --> Receipts
-    Router --> Reports
-    Router --> Roles
-    Router --> Unauthorized
-```
+| Route | Page |
+| --- | --- |
+| `/dashboard` | Balance, income and spending, recent transactions, upcoming payments |
+| `/transactions`, `/transactions/intake` | Transaction list with dialogs for editing, receipt scanning |
+| `/accounts`, `/accounts/:accountId` | Accounts and transfers, balance history |
+| `/budgets`, `/recurring`, `/categories` | Monthly budgets, recurring rules, categories |
+| `/reports` | Overview, Spending, Cash flow and Invoices, with CSV export |
+| `/workspaces`, `/invitations/:invitationId` | Members and roles, accepting an invitation |
+| `/profile` | Name, language and password |
 
-### Frontend route groups
+These parts are shared by all pages:
 
-- `dashboard`: KPI overview, charts, recent activity, and alerts
-- `profile`: authenticated user profile
-- `workspaces`: workspace selection, creation, and invitation acceptance
-- `accounts`: account list and account detail views
-- `categories`: category settings
-- `transactions`: transaction list, edit page, and receipt intake review
-- `budgets`: budget planning and monthly summaries
-- `recurring`: recurring rules management
-- `reports`: reporting dashboard with tabbed views
-- `viewer`, `member`, `admin`, `owner`: role-specific example pages
+- **Design system:** colours, spacing and common classes live in `src/styles.scss`. Reusable pieces such as page headers, empty states and charts live in `shared/ui`.
+- **Server data:** TanStack Query loads and caches it. A successful change refreshes every query, so totals on other pages stay correct.
+- **Workspace header:** `workspaces/workspace.interceptor.ts` adds `X-Workspace-Id` to API requests.
+- **Forms:** dialogs extend `shared/form-dialog.ts`, which saves before closing. If the server refuses, the dialog stays open and keeps the input.
+- **Translations:** the English text is the key, and German is in `i18n/de.ts`. A test fails when a translation is missing.
 
 ## 4) Security Boundary
 
-- `/health` and `/api/public/**` are public.
-- `/api/**` requires a valid JWT.
+- Only `/health` is public. `/api/**` requires a valid JWT.
 - Workspace-scoped resources require `X-Workspace-Id`.
 - Membership and role checks are enforced in the backend service layer.
-- Roles are mapped from the Auth0 custom claim `https://billpilot.com/roles`.
+- Access is decided by the role stored for each workspace member, not by Auth0 roles. See [PERMISSIONS.md](PERMISSIONS.md).
+- Attachments are served only to workspace members, and their type is detected from the content.
 
 ## 5) Core Request Flows
 
@@ -159,7 +133,7 @@ sequenceDiagram
     F->>B: GET /api/workspaces
     B-->>F: Workspace memberships
     alt no workspace
-      F-->>U: Redirect to /workspaces
+      F-->>U: Ask to create a workspace
     else workspace exists
       F->>B: Domain request with X-Workspace-Id
       B-->>F: Domain response
@@ -231,9 +205,10 @@ flowchart LR
 
 ## 7) Operational Notes
 
-- Backend CORS allows local frontend origins used during development.
+- `CORS_ALLOWED_ORIGINS` lists the origins that may call the API from a browser.
 - The Angular dev server proxies `/api` to `http://localhost:8080`.
 - Flyway applies schema changes on startup.
 - Receipt extraction requires `OPENAI_API_KEY`.
 - Invitation email delivery is skipped when `RESEND_API_KEY` is not configured.
-- Production should prefer `JPA_DDL_AUTO=validate` and managed Postgres.
+- Hibernate only validates the schema (`JPA_DDL_AUTO=validate`).
+- Uploads are stored on local disk, so run one backend instance with persistent storage.
