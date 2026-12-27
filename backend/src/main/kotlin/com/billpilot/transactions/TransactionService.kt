@@ -152,7 +152,7 @@ class TransactionService(
                 date = request.date,
                 description = request.description.clean(),
                 notes = request.notes.clean(),
-                attachmentUrl = request.attachmentUrl.clean(),
+                attachmentUrl = request.attachmentUrl.clean()?.requireSafeLink(),
                 createdBy = createdBy,
                 createdAt = now,
                 updatedAt = now,
@@ -167,10 +167,15 @@ class TransactionService(
     fun update(jwt: Jwt, workspaceId: UUID, transactionId: UUID, request: TransactionRequest): TransactionResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
+        transactionLedgerService.lockAccounts(
+            workspaceId,
+            listOf(transaction),
+            alsoLock = listOfNotNull(request.accountId, request.destinationAccountId)
+        )
         transactionLedgerService.reverse(transaction)
         val resolved = transactionValidationService.resolveForRequest(workspaceId, request)
 
-        val newAttachmentUrl = request.attachmentUrl.clean()
+        val newAttachmentUrl = request.attachmentUrl.clean()?.requireSafeLink()
         val oldAttachmentUrl = transaction.attachmentUrl.clean()
         val attachmentUrlChanged = oldAttachmentUrl != newAttachmentUrl
         mergePriorAttachments(transaction, newAttachmentUrl, request.priorAttachmentUrls, attachmentUrlChanged)
@@ -195,6 +200,7 @@ class TransactionService(
     fun delete(jwt: Jwt, workspaceId: UUID, transactionId: UUID) {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transaction = requireTransaction(workspaceId, transactionId)
+        transactionLedgerService.lockAccounts(workspaceId, listOf(transaction))
         transactionLedgerService.reverse(transaction)
         transactionRepository.delete(transaction)
     }
@@ -223,6 +229,7 @@ class TransactionService(
     fun bulkDelete(jwt: Jwt, workspaceId: UUID, request: BulkDeleteTransactionsRequest): BulkActionResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val transactions = transactionRepository.findByIdInAndWorkspaceId(request.transactionIds.distinct(), workspaceId)
+        transactionLedgerService.lockAccounts(workspaceId, transactions)
         transactions.forEach { transaction ->
             transactionLedgerService.reverse(transaction)
             transactionRepository.delete(transaction)
@@ -253,7 +260,7 @@ class TransactionService(
             merged.add(0, oldClean)
         }
         clientPriorSnapshot
-            ?.mapNotNull { it.clean() }
+            ?.mapNotNull { it.clean()?.requireSafeLink() }
             ?.filter { it != newClean }
             ?.distinct()
             ?.take(25)
@@ -266,6 +273,11 @@ class TransactionService(
         transaction.priorAttachmentUrls.clear()
         transaction.priorAttachmentUrls.addAll(capped)
     }
+
+    /** Links are opened in the browser, so schemes such as `javascript:` must not be stored. */
+    private fun String.requireSafeLink(): String =
+        takeIf { it.startsWith("/api/attachments/") || it.startsWith("https://") || it.startsWith("http://") }
+            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "The attachment must be an uploaded file or a web link")
 
     private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
     private fun Set<String>.normalizedTags(): Set<String> = mapNotNull { it.trim().lowercase().takeIf(String::isNotBlank) }.toSet()

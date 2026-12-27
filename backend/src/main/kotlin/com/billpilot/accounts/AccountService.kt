@@ -72,10 +72,17 @@ class AccountService(
     @Transactional
     fun update(jwt: Jwt, workspaceId: UUID, accountId: UUID, request: UpdateAccountRequest): AccountResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
-        val account = requireAccount(workspaceId, accountId)
+        val account = lockAccounts(workspaceId, accountId).getValue(accountId)
+        val currency = request.currency.currencyCode()
+        if (currency != account.currency && entryRepository.existsByAccountIdAndTypeNot(accountId, AccountEntryType.OPENING_BALANCE)) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "The currency cannot be changed once the account has transactions"
+            )
+        }
         account.name = request.name.trimRequired("Account name is required")
         account.type = request.type
-        account.currency = request.currency.currencyCode()
+        account.currency = currency
         account.creditLimit = request.creditLimit?.money()
         account.isArchived = request.isArchived
         account.updatedAt = Instant.now()
@@ -91,8 +98,9 @@ class AccountService(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Source and destination accounts must be different")
         }
 
-        val source = requireAccount(workspaceId, sourceId)
-        val destination = requireAccount(workspaceId, destinationId)
+        val accounts = lockAccounts(workspaceId, sourceId, destinationId)
+        val source = accounts.getValue(sourceId)
+        val destination = accounts.getValue(destinationId)
         if (source.isArchived || destination.isArchived) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived accounts cannot be used for transfers")
         }
@@ -156,6 +164,14 @@ class AccountService(
     private fun requireAccount(workspaceId: UUID, accountId: UUID): Account =
         accountRepository.findByIdAndWorkspaceId(accountId, workspaceId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
+
+    private fun lockAccounts(workspaceId: UUID, vararg accountIds: UUID): Map<UUID, Account> {
+        val accounts = accountRepository.lockAllByIds(workspaceId, accountIds.toSet()).associateBy { it.id!! }
+        if (accountIds.any { it !in accounts }) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found")
+        }
+        return accounts
+    }
 
     private fun String.trimRequired(message: String): String =
         trim().takeIf { it.isNotBlank() } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)

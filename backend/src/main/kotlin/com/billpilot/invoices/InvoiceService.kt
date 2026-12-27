@@ -2,10 +2,13 @@ package com.billpilot.invoices
 
 import com.billpilot.recurringpayments.InvoiceTemplate
 import com.billpilot.recurringpayments.RecurringRuleRepository
+import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRepository
+import com.billpilot.workspaces.Workspace
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
-import com.billpilot.shared.tenancy.WorkspaceAccessService
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.http.HttpStatus
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
@@ -37,32 +40,45 @@ class InvoiceService(
     ): List<InvoiceResponse> {
         workspaceAccessService.requireMembership(jwt, workspaceId)
         val normalizedCurrency = currency?.currencyCode()
-        val base = when {
-            status != null && normalizedCurrency != null ->
-                invoiceRepository.findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
-                    workspaceId,
-                    listOf(status),
-                    normalizedCurrency
-                )
-            status != null -> invoiceRepository.findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId, listOf(status))
-            normalizedCurrency != null -> invoiceRepository.findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
-                workspaceId,
-                InvoiceStatus.entries,
-                normalizedCurrency
-            )
-            else -> invoiceRepository.findByWorkspaceIdOrderByDueDateAscCreatedAtDesc(workspaceId)
-        }
         val normalizedMember = member?.trim()?.takeIf { it.isNotBlank() }
-        return base
-            .filter { normalizedMember == null || it.createdBy == normalizedMember }
-            .onEach(::touchOverdueIfNeeded)
-            .map { it.toResponse() }
+        return invoiceRepository.findAll(
+            invoiceListSpec(workspaceId, status, normalizedCurrency, normalizedMember),
+            Sort.by(Sort.Order.asc("dueDate"), Sort.Order.desc("createdAt"))
+        ).map { it.toResponse() }
+    }
+
+    private fun invoiceListSpec(
+        workspaceId: UUID,
+        status: InvoiceStatus?,
+        currency: String?,
+        member: String?
+    ): Specification<Invoice> = Specification { root, _, cb ->
+        val predicates = mutableListOf(cb.equal(root.get<Workspace>("workspace").get<UUID>("id"), workspaceId))
+        currency?.let { predicates += cb.equal(root.get<String>("currency"), it) }
+        member?.let { predicates += cb.equal(root.get<String>("createdBy"), it) }
+        if (status != null) {
+            val storedStatus = root.get<InvoiceStatus>("status")
+            val dueDate = root.get<LocalDate>("dueDate")
+            val today = LocalDate.now()
+            when (status) {
+                InvoiceStatus.OVERDUE -> {
+                    predicates += storedStatus.`in`(InvoiceStatus.OPEN)
+                    predicates += cb.lessThan(dueDate, today)
+                }
+                in InvoiceStatus.OPEN -> {
+                    predicates += cb.equal(storedStatus, status)
+                    predicates += cb.greaterThanOrEqualTo(dueDate, today)
+                }
+                else -> predicates += cb.equal(storedStatus, status)
+            }
+        }
+        cb.and(*predicates.toTypedArray())
     }
 
     @Transactional(readOnly = true)
     fun detail(jwt: Jwt, workspaceId: UUID, invoiceId: UUID): InvoiceDetailResponse {
         workspaceAccessService.requireMembership(jwt, workspaceId)
-        val invoice = requireInvoice(workspaceId, invoiceId).also(::touchOverdueIfNeeded)
+        val invoice = requireInvoice(workspaceId, invoiceId)
         val payments = invoicePaymentRepository.findByInvoiceIdOrderByPaidAtDescCreatedAtDesc(invoiceId).map { it.toResponse() }
         val reminders = invoiceReminderRepository.findByInvoiceIdOrderBySentAtDesc(invoiceId).map { it.toResponse() }
         return InvoiceDetailResponse(invoice = invoice.toResponse(), payments = payments, reminders = reminders)
@@ -86,14 +102,13 @@ class InvoiceService(
                 currency = request.currency.currencyCode(),
                 issueDate = request.issueDate,
                 dueDate = request.dueDate,
-                status = request.status?.takeIf { it != InvoiceStatus.PAID } ?: InvoiceStatus.SENT,
+                status = request.status?.takeIf { it == InvoiceStatus.DRAFT } ?: InvoiceStatus.SENT,
                 source = InvoiceSource.MANUAL,
                 createdBy = jwt.subject,
                 createdAt = now,
                 updatedAt = now
             )
         )
-        touchOverdueIfNeeded(invoice)
         return invoice.toResponse()
     }
 
@@ -102,19 +117,20 @@ class InvoiceService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val invoice = requireInvoice(workspaceId, invoiceId)
         validateDates(request.issueDate, request.dueDate)
+        val amount = request.amount.money()
+        if (amount < invoice.paidAmount) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "The amount cannot be less than what has already been paid")
+        }
         invoice.customerName = request.customerName.required("Customer name is required")
         invoice.description = request.description.clean()
         invoice.notes = request.notes.clean()
-        invoice.totalAmount = request.amount.money()
+        invoice.totalAmount = amount
         invoice.currency = request.currency.currencyCode()
         invoice.issueDate = request.issueDate
         invoice.dueDate = request.dueDate
-        if (request.status != null) {
-            invoice.status = request.status
-        }
+        request.status?.storable()?.let { invoice.status = it }
         invoice.updatedAt = Instant.now()
         normalizePaymentState(invoice)
-        touchOverdueIfNeeded(invoice)
         return invoice.toResponse()
     }
 
@@ -209,12 +225,11 @@ class InvoiceService(
     fun summary(jwt: Jwt, workspaceId: UUID, currency: String?): InvoiceSummaryStatsResponse {
         workspaceAccessService.requireMembership(jwt, workspaceId)
         val normalizedCurrency = currency?.currencyCode()
-        val openStatuses = openStatuses()
         val invoices = when (normalizedCurrency) {
-            null -> invoiceRepository.findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId, openStatuses)
+            null -> invoiceRepository.findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId, InvoiceStatus.OPEN)
             else -> invoiceRepository.findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
                 workspaceId,
-                openStatuses,
+                InvoiceStatus.OPEN,
                 normalizedCurrency
             )
         }
@@ -240,13 +255,13 @@ class InvoiceService(
         val normalizedMember = member?.trim()?.takeIf { it.isNotBlank() }
         val dueRange = invoiceRepository.findByWorkspaceIdAndStatusInAndDueDateBetween(
             workspaceId,
-            openStatuses(),
+            InvoiceStatus.OPEN,
             from,
             to
         )
         val overdue = invoiceRepository.findByWorkspaceIdAndStatusInAndDueDateBetween(
             workspaceId,
-            openStatuses(),
+            InvoiceStatus.OPEN,
             LocalDate.of(1970, 1, 1),
             LocalDate.now().minusDays(1)
         )
@@ -254,7 +269,6 @@ class InvoiceService(
             .distinctBy { it.id }
             .filter { normalizedCurrency == null || it.currency == normalizedCurrency }
             .filter { normalizedMember == null || it.createdBy == normalizedMember }
-            .onEach(::touchOverdueIfNeeded)
             .sortedBy { it.dueDate }
     }
 
@@ -300,20 +314,18 @@ class InvoiceService(
                 updatedAt = now
             )
         )
-        touchOverdueIfNeeded(invoice)
         return invoice.toResponse()
     }
 
     @Transactional(readOnly = true)
     fun outstandingTotal(workspaceId: UUID, currency: String? = null): BigDecimal {
         val normalizedCurrency = currency?.currencyCode()
-        val openStatuses = openStatuses()
         return if (normalizedCurrency == null) {
-            invoiceRepository.outstandingTotal(workspaceId, openStatuses).money()
+            invoiceRepository.outstandingTotal(workspaceId, InvoiceStatus.OPEN).money()
         } else {
             invoiceRepository.findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(
                 workspaceId,
-                openStatuses,
+                InvoiceStatus.OPEN,
                 normalizedCurrency
             ).sumOf { (it.totalAmount - it.paidAmount).max(BigDecimal.ZERO) }.money()
         }
@@ -353,25 +365,14 @@ class InvoiceService(
             }
             else -> {
                 invoice.paidAmount = total
-                invoice.settledAt = LocalDate.now()
+                invoice.settledAt = invoice.settledAt ?: LocalDate.now()
                 invoice.status = InvoiceStatus.PAID
             }
         }
     }
 
-    private fun touchOverdueIfNeeded(invoice: Invoice) {
-        if (invoice.status in listOf(InvoiceStatus.PAID, InvoiceStatus.CANCELLED, InvoiceStatus.DRAFT)) {
-            return
-        }
-        if (invoice.dueDate.isBefore(LocalDate.now())) {
-            invoice.status = InvoiceStatus.OVERDUE
-        } else if (invoice.status == InvoiceStatus.OVERDUE) {
-            invoice.status = if (invoice.paidAmount > BigDecimal.ZERO) InvoiceStatus.PARTIALLY_PAID else InvoiceStatus.SENT
-        }
-    }
-
-    private fun openStatuses(): List<InvoiceStatus> =
-        listOf(InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID, InvoiceStatus.OVERDUE)
+    /** Overdue is derived from the due date, so a client can send it back but never set it. */
+    private fun InvoiceStatus.storable(): InvoiceStatus? = takeIf { it != InvoiceStatus.OVERDUE }
 
     private fun String.required(message: String): String =
         trim().takeIf { it.isNotBlank() } ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)
@@ -403,7 +404,7 @@ class InvoiceService(
             issueDate = issueDate,
             dueDate = dueDate,
             settledAt = settledAt,
-            status = status,
+            status = statusOn(LocalDate.now()),
             source = source,
             recurringRuleId = recurringRule?.id,
             reminderCount = reminderCount,

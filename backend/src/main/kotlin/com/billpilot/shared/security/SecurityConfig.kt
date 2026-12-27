@@ -34,12 +34,16 @@ import org.springframework.http.HttpStatus
 class SecurityConfig(
     @Value("\${auth0.audience}") private val audience: String,
     @Value("\${auth0.roles-claim}") private val rolesClaim: String,
-    @Value("\${spring.security.oauth2.resourceserver.jwt.issuer-uri}") private val issuer: String
+    @Value("\${spring.security.oauth2.resourceserver.jwt.issuer-uri}") private val issuer: String,
+    @Value("\${app.cors.allowed-origins}") private val allowedOrigins: List<String>
 ) {
     private val logger = LoggerFactory.getLogger(SecurityConfig::class.java)
 
     @PostConstruct
-    fun logAuth0Configuration() {
+    fun checkConfiguration() {
+        check(issuer.isNotBlank() && "YOUR_" !in issuer) { "AUTH0_ISSUER_URI must be set to your Auth0 tenant" }
+        check(audience.isNotBlank()) { "AUTH0_AUDIENCE must be set" }
+        check(allowedOrigins.none { it == "*" }) { "CORS_ALLOWED_ORIGINS must list exact origins" }
         logger.info("Auth0 resource server configured with issuer={} audience={} rolesClaim={}", issuer, audience, rolesClaim)
     }
 
@@ -79,7 +83,7 @@ class SecurityConfig(
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
         val configuration = CorsConfiguration()
-        configuration.allowedOrigins = listOf("http://localhost:4200", "http://127.0.0.1:4200", "http://127.0.0.1:4201")
+        configuration.allowedOrigins = allowedOrigins.map { it.trim().trimEnd('/') }
         configuration.allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         configuration.allowedHeaders = listOf("Authorization", "Content-Type", "X-Workspace-Id")
         configuration.allowCredentials = true

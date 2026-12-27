@@ -1,13 +1,13 @@
 package com.billpilot.invoices
 
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor
 import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
-interface InvoiceRepository : JpaRepository<Invoice, UUID> {
-    fun findByWorkspaceIdOrderByDueDateAscCreatedAtDesc(workspaceId: UUID): List<Invoice>
+interface InvoiceRepository : JpaRepository<Invoice, UUID>, JpaSpecificationExecutor<Invoice> {
     fun findByIdAndWorkspaceId(id: UUID, workspaceId: UUID): Invoice?
     fun findByWorkspaceIdAndStatusInOrderByDueDateAscCreatedAtDesc(workspaceId: UUID, status: Collection<InvoiceStatus>): List<Invoice>
     fun findByWorkspaceIdAndStatusInAndCurrencyOrderByDueDateAscCreatedAtDesc(

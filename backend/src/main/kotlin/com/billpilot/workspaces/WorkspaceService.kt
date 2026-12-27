@@ -3,6 +3,7 @@ package com.billpilot.workspaces
 import com.billpilot.categories.CategoryDefaultsService
 import com.billpilot.shared.email.EmailService
 import com.billpilot.shared.security.emailClaim
+import com.billpilot.shared.security.verifiedEmail
 import com.billpilot.shared.tenancy.WorkspaceAccessService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
@@ -73,7 +74,10 @@ class WorkspaceService(
 
     @Transactional
     fun inviteMember(jwt: Jwt, workspaceId: UUID, request: InviteMemberRequest): WorkspaceInvitationResponse {
-        requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
+        val inviter = requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
+        if (request.role == WorkspaceRole.OWNER) {
+            requireOwner(inviter)
+        }
         val workspace = workspaceRepository.findById(workspaceId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found") }
 
@@ -117,22 +121,32 @@ class WorkspaceService(
         val invitation = invitationRepository.findById(invitationId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found") }
 
-        return invitation.toPreview()
+        // Anyone holding the link can open the preview, so the address is only shown to its owner.
+        val isInvitee = jwt.verifiedEmail() == invitation.email.lowercase()
+        return invitation.toPreview(email = if (isInvitee) invitation.email else invitation.email.masked())
     }
 
     @Transactional
-    fun acceptInvitation(jwt: Jwt, invitationId: UUID, request: AcceptInvitationRequest): AcceptInvitationResponse {
+    fun acceptInvitation(jwt: Jwt, invitationId: UUID): AcceptInvitationResponse {
         val invitation = invitationRepository.findById(invitationId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found") }
-        val email = requireInviteeEmail(jwt, invitation, request.email)
-
-        if (invitation.status == InvitationStatus.REVOKED) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "This invitation has been revoked")
+        val email = jwt.verifiedEmail()
+            ?: throw ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your email address, then sign in again to accept this invitation")
+        if (email != invitation.email.lowercase()) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "This invitation was sent to a different email address")
         }
 
         val workspaceId = invitation.workspace.id ?: throw IllegalStateException("Workspace ID is missing")
-        val membership = membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
-            ?: membershipRepository.save(
+        val existing = membershipRepository.findByWorkspaceIdAndUserSubject(workspaceId, jwt.subject)
+        val membership = when {
+            invitation.status == InvitationStatus.REVOKED ->
+                throw ResponseStatusException(HttpStatus.CONFLICT, "This invitation has been revoked")
+            existing != null -> existing
+            invitation.status == InvitationStatus.ACCEPTED ->
+                throw ResponseStatusException(HttpStatus.CONFLICT, "This invitation has already been used")
+            invitation.isExpired() ->
+                throw ResponseStatusException(HttpStatus.GONE, "This invitation has expired. Ask for a new one.")
+            else -> membershipRepository.save(
                 WorkspaceMembership(
                     workspace = invitation.workspace,
                     userSubject = jwt.subject,
@@ -140,10 +154,8 @@ class WorkspaceService(
                     role = invitation.role
                 )
             )
-
-        if (invitation.status == InvitationStatus.PENDING) {
-            invitation.status = InvitationStatus.ACCEPTED
         }
+        invitation.status = InvitationStatus.ACCEPTED
 
         return AcceptInvitationResponse(
             workspace = membership.toSummary(),
@@ -153,20 +165,28 @@ class WorkspaceService(
 
     @Transactional
     fun updateMemberRole(jwt: Jwt, workspaceId: UUID, membershipId: UUID, request: UpdateMemberRoleRequest): WorkspaceMemberResponse {
-        requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
+        workspaceRepository.lockById(workspaceId)
+        val actor = requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
         val membership = membershipRepository.findById(membershipId)
+            .filter { it.workspace.id == workspaceId }
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found") }
 
-        if (membership.workspace.id != workspaceId) {
-            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found")
+        if (membership.role == WorkspaceRole.OWNER || request.role == WorkspaceRole.OWNER) {
+            requireOwner(actor)
         }
-
-        if (membership.userSubject == jwt.subject && request.role != WorkspaceRole.OWNER) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Owners cannot demote themselves")
+        val removesOwner = membership.role == WorkspaceRole.OWNER && request.role != WorkspaceRole.OWNER
+        if (removesOwner && membershipRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceRole.OWNER) <= 1) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "A workspace must have at least one owner")
         }
 
         membership.role = request.role
         return membership.toResponse()
+    }
+
+    private fun requireOwner(actor: WorkspaceMembership) {
+        if (actor.role != WorkspaceRole.OWNER) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Only an owner can grant or remove the owner role")
+        }
     }
 
     private fun requireMembership(subject: String, workspaceId: UUID): WorkspaceMembership =
@@ -179,17 +199,7 @@ class WorkspaceService(
     private fun Jwt.email(): String =
         emailClaim() ?: "$subject@unknown.local"
 
-    private fun requiredEmail(jwt: Jwt, fallbackEmail: String?): String =
-        jwt.emailClaim() ?: fallbackEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Your Auth0 profile does not include an email address")
-
-    private fun requireInviteeEmail(jwt: Jwt, invitation: WorkspaceInvitation, fallbackEmail: String? = null): String {
-        val email = requiredEmail(jwt, fallbackEmail)
-        if (email != invitation.email.lowercase()) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN, "This invitation was sent to a different email address")
-        }
-        return email
-    }
+    private fun String.masked(): String = "${take(1)}***@${substringAfter('@')}"
 
     private fun WorkspaceMembership.toSummary(): WorkspaceSummaryResponse =
         WorkspaceSummaryResponse(
@@ -214,10 +224,12 @@ class WorkspaceService(
             email = email,
             role = role,
             status = status,
-            createdAt = createdAt
+            createdAt = createdAt,
+            expiresAt = expiresAt,
+            expired = isExpired()
         )
 
-    private fun WorkspaceInvitation.toPreview(): InvitationPreviewResponse =
+    private fun WorkspaceInvitation.toPreview(email: String): InvitationPreviewResponse =
         InvitationPreviewResponse(
             id = id ?: throw IllegalStateException("Invitation ID is missing"),
             workspaceId = workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
@@ -225,6 +237,8 @@ class WorkspaceService(
             email = email,
             role = role,
             status = status,
-            createdAt = createdAt
+            createdAt = createdAt,
+            expiresAt = expiresAt,
+            expired = isExpired()
         )
 }

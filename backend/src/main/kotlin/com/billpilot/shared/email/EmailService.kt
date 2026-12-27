@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
+import org.springframework.web.util.HtmlUtils
 
 data class SendEmailRequest(
     val from: String,
@@ -45,9 +46,9 @@ class EmailService(
         }
 
         val html = """
-            <p>You were invited to join <strong>$workspaceName</strong> on BillPilot.</p>
-            <p><strong>$invitedByEmail</strong> invited you as <strong>$role</strong>.</p>
-            <p><a href="$invitationUrl">Open BillPilot</a></p>
+            <p>You were invited to join <strong>${workspaceName.escaped()}</strong> on BillPilot.</p>
+            <p><strong>${invitedByEmail.escaped()}</strong> invited you as <strong>${role.escaped()}</strong>.</p>
+            <p><a href="${invitationUrl.escaped()}">Open BillPilot</a></p>
         """.trimIndent()
 
         val text = """
@@ -86,6 +87,8 @@ class EmailService(
             logger.error("Failed to send workspace invitation email to {}", to, exception)
         }
     }
+
+    private fun String.escaped(): String = HtmlUtils.htmlEscape(this)
 
     private fun isConfigured(): Boolean =
         apiKey.isNotBlank() &&

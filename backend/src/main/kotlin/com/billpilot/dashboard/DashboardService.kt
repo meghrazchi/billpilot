@@ -70,7 +70,7 @@ class DashboardService(
             currency = null,
             member = null
         )
-        val overdueInvoices = unpaidInvoices.filter { it.status == InvoiceStatus.OVERDUE }
+        val overdueInvoices = unpaidInvoices.filter { it.statusOn(LocalDate.now()) == InvoiceStatus.OVERDUE }
         val outstandingInvoiceTotal = unpaidInvoices
             .sumOf { it.totalAmount.subtract(it.paidAmount).max(BigDecimal.ZERO) }
             .money()

@@ -27,15 +27,6 @@ data class ProfileResponse(
     val permissions: List<String>
 )
 
-data class TokenDebugResponse(
-    val subject: String,
-    val issuer: String?,
-    val audience: List<String>,
-    val email: String?,
-    val claimNames: List<String>,
-    val selectedClaims: Map<String, Any?>
-)
-
 private data class Auth0PasswordChangeRequest(
     val client_id: String,
     val email: String,
@@ -90,24 +81,6 @@ class ProtectedApiController(
             permissions = permissions.filterIsInstance<String>()
         )
     }
-
-    @GetMapping("/debug/token")
-    fun debugToken(@AuthenticationPrincipal jwt: Jwt): TokenDebugResponse =
-        TokenDebugResponse(
-            subject = jwt.subject,
-            issuer = jwt.issuer?.toString(),
-            audience = jwt.audience,
-            email = jwt.emailClaim(),
-            claimNames = jwt.claims.keys.sorted(),
-            selectedClaims = mapOf(
-                "email" to jwt.claims["email"],
-                "https://billpilot.com/email" to jwt.claims["https://billpilot.com/email"],
-                "https://billpilot-api/email" to jwt.claims["https://billpilot-api/email"],
-                "scope" to jwt.claims["scope"],
-                "permissions" to jwt.claims["permissions"],
-                rolesClaim to jwt.claims[rolesClaim]
-            )
-        )
 
     @PostMapping("/auth/logout")
     fun logout() = ApiMessage("Logout is handled by Auth0; local API session is stateless")

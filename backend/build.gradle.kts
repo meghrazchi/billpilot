@@ -19,6 +19,9 @@ repositories {
     mavenCentral()
 }
 
+// The version managed by Spring Boot 3.3 cannot talk to Docker Engine 29 and later.
+extra["testcontainers.version"] = "1.21.4"
+
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -33,7 +36,8 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
-    testImplementation("com.h2database:h2")
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:postgresql")
 }
 
 kotlin {
@@ -69,5 +73,5 @@ fun loadDotEnv(): Map<String, String> {
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
-    environment(loadDotEnv())
+    environment(mapOf("SPRING_PROFILES_ACTIVE" to "dev") + loadDotEnv())
 }

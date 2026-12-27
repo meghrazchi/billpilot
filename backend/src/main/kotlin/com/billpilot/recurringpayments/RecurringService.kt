@@ -1,17 +1,12 @@
 package com.billpilot.recurringpayments
 
-import com.billpilot.invoices.CreateInvoiceFromTemplateRequest
-import com.billpilot.invoices.InvoiceService
 import com.billpilot.shared.tenancy.WorkspaceAccessService
 import com.billpilot.transactions.TransactionRequest
-import com.billpilot.transactions.TransactionService
 import com.billpilot.workspaces.WorkspaceRepository
 import com.billpilot.workspaces.WorkspaceRole
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpStatus
-import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,12 +21,9 @@ class RecurringService(
     private val runRepository: RecurringRuleRunRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceAccessService: WorkspaceAccessService,
-    private val transactionService: TransactionService,
-    private val invoiceService: InvoiceService,
+    private val ruleRunner: RecurringRuleRunner,
     private val objectMapper: ObjectMapper
 ) {
-    private val logger = LoggerFactory.getLogger(RecurringService::class.java)
-
     @Transactional(readOnly = true)
     fun list(jwt: Jwt, workspaceId: UUID): List<RecurringRuleResponse> {
         workspaceAccessService.requireMembership(jwt, workspaceId)
@@ -82,6 +74,7 @@ class RecurringService(
         rule.endDate = request.endDate
         rule.nextRunAt = request.nextRunAt ?: rule.nextRunAt
         rule.templateData = serializeTemplate(request)
+        rule.nextAttemptAt = null
         rule.updatedAt = Instant.now()
         return rule.toResponse()
     }
@@ -100,16 +93,17 @@ class RecurringService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         rule.isPaused = false
+        rule.nextAttemptAt = null
         rule.updatedAt = Instant.now()
         return rule.toResponse()
     }
 
-    @Transactional
+    /** Not transactional, so that a failed run is still recorded. See [RecurringRuleRunner]. */
     fun runNow(jwt: Jwt, workspaceId: UUID, ruleId: UUID): RecurringRuleResponse {
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
-        val rule = requireRule(workspaceId, ruleId)
-        runRule(rule, manual = true)
-        return rule.toResponse()
+        requireRule(workspaceId, ruleId)
+        ruleRunner.runNow(ruleId)
+        return requireRule(workspaceId, ruleId).toResponse()
     }
 
     @Transactional
@@ -117,69 +111,6 @@ class RecurringService(
         workspaceAccessService.requireAtLeast(jwt, workspaceId, WorkspaceRole.MEMBER)
         val rule = requireRule(workspaceId, ruleId)
         ruleRepository.delete(rule)
-    }
-
-    @Scheduled(fixedDelayString = "\${app.recurring.scheduler-delay-ms:60000}")
-    fun runDueRules() {
-        ruleRepository.findByIsPausedFalseAndNextRunAtLessThanEqual(LocalDate.now()).forEach { rule ->
-            try {
-                runRule(rule, manual = false)
-            } catch (exception: Exception) {
-                logger.warn("Recurring rule {} failed", rule.id, exception)
-            }
-        }
-    }
-
-    @Transactional
-    fun runRule(rule: RecurringRule, manual: Boolean) {
-        if (rule.isPaused && !manual) {
-            createRun(rule, RecurringRunStatus.SKIPPED, null, "Rule is paused")
-            return
-        }
-        if (rule.endDate != null && rule.nextRunAt.isAfter(rule.endDate)) {
-            createRun(rule, RecurringRunStatus.SKIPPED, null, "Rule has ended")
-            return
-        }
-
-        try {
-            val targetId = when (rule.targetType) {
-                RecurringTargetType.TRANSACTION -> generateTransaction(rule)
-                RecurringTargetType.INVOICE -> generateInvoice(rule)
-            }
-            val message = "Generated ${rule.targetType.name.lowercase()}"
-            rule.lastError = null
-            createRun(rule, RecurringRunStatus.SUCCESS, targetId, message)
-            rule.nextRunAt = nextDate(rule.nextRunAt, rule.frequency)
-            rule.updatedAt = Instant.now()
-        } catch (exception: Exception) {
-            rule.lastError = exception.message
-            rule.updatedAt = Instant.now()
-            createRun(rule, RecurringRunStatus.FAILED, null, exception.message ?: "Recurring generation failed")
-        }
-    }
-
-    private fun generateTransaction(rule: RecurringRule): UUID {
-        val template = objectMapper.readValue(rule.templateData, TransactionRequest::class.java)
-        val request = template.copy(date = rule.nextRunAt)
-        return transactionService.createSystem(
-            rule.workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
-            "recurring-rule:${rule.id}",
-            request
-        ).id
-    }
-
-    private fun generateInvoice(rule: RecurringRule): UUID {
-        val template = objectMapper.readValue(rule.templateData, InvoiceTemplate::class.java)
-        return invoiceService.createFromRecurringTemplate(
-            workspaceId = rule.workspace.id ?: throw IllegalStateException("Workspace ID is missing"),
-            createdBy = "recurring-rule:${rule.id}",
-            request = CreateInvoiceFromTemplateRequest(
-                template = template,
-                issueDate = rule.nextRunAt,
-                dueDate = rule.nextRunAt,
-                recurringRuleId = rule.id
-            )
-        ).id
     }
 
     private fun serializeTemplate(request: RecurringRuleRequest): String =
@@ -190,25 +121,6 @@ class RecurringService(
             RecurringTargetType.INVOICE -> objectMapper.writeValueAsString(
                 request.invoiceTemplate ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invoice template is required")
             )
-        }
-
-    private fun createRun(rule: RecurringRule, status: RecurringRunStatus, targetId: UUID?, message: String?) {
-        runRepository.save(
-            RecurringRuleRun(
-                workspace = rule.workspace,
-                recurringRule = rule,
-                status = status,
-                targetId = targetId,
-                message = message
-            )
-        )
-    }
-
-    private fun nextDate(date: LocalDate, frequency: RecurringFrequency): LocalDate =
-        when (frequency) {
-            RecurringFrequency.WEEKLY -> date.plusWeeks(1)
-            RecurringFrequency.MONTHLY -> date.plusMonths(1)
-            RecurringFrequency.YEARLY -> date.plusYears(1)
         }
 
     private fun validateDates(startDate: LocalDate, endDate: LocalDate?) {

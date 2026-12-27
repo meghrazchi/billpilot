@@ -21,10 +21,6 @@ data class UpdateMemberRoleRequest @JsonCreator constructor(
     @JsonProperty("role") @field:NotNull val role: WorkspaceRole = WorkspaceRole.MEMBER
 )
 
-data class AcceptInvitationRequest @JsonCreator constructor(
-    @JsonProperty("email") @field:Email val email: String? = null
-)
-
 data class WorkspaceSummaryResponse(
     val id: UUID,
     val name: String,
@@ -45,7 +41,9 @@ data class WorkspaceInvitationResponse(
     val email: String,
     val role: WorkspaceRole,
     val status: InvitationStatus,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val expiresAt: Instant,
+    val expired: Boolean
 )
 
 data class InvitationPreviewResponse(
@@ -55,7 +53,9 @@ data class InvitationPreviewResponse(
     val email: String,
     val role: WorkspaceRole,
     val status: InvitationStatus,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val expiresAt: Instant,
+    val expired: Boolean
 )
 
 data class AcceptInvitationResponse(

@@ -83,6 +83,9 @@ class RecurringRule(
     @Column(columnDefinition = "text")
     var lastError: String? = null,
 
+    /** Set after a failure so that the scheduler waits before trying again. */
+    var nextAttemptAt: Instant? = null,
+
     @Column(nullable = false)
     var createdBy: String,
 
@@ -119,6 +122,8 @@ class RecurringRuleRun(
     var status: RecurringRunStatus,
 
     var targetId: UUID? = null,
+
+    var scheduledFor: LocalDate? = null,
 
     @Column(columnDefinition = "text")
     var message: String? = null,

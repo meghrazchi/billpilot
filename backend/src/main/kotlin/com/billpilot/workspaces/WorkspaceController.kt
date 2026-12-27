@@ -54,9 +54,8 @@ class WorkspaceController(private val workspaceService: WorkspaceService) {
     @PostMapping("/invitations/{invitationId}/accept")
     fun acceptInvitation(
         @AuthenticationPrincipal jwt: Jwt,
-        @PathVariable invitationId: UUID,
-        @RequestBody(required = false) request: AcceptInvitationRequest?
-    ): AcceptInvitationResponse = workspaceService.acceptInvitation(jwt, invitationId, request ?: AcceptInvitationRequest())
+        @PathVariable invitationId: UUID
+    ): AcceptInvitationResponse = workspaceService.acceptInvitation(jwt, invitationId)
 
     @PatchMapping("/{workspaceId}/members/{membershipId}/role")
     fun updateRole(

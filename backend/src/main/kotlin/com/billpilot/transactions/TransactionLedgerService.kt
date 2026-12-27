@@ -4,6 +4,7 @@ import com.billpilot.accounts.Account
 import com.billpilot.accounts.AccountEntry
 import com.billpilot.accounts.AccountEntryRepository
 import com.billpilot.accounts.AccountEntryType
+import com.billpilot.accounts.AccountRepository
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
@@ -14,8 +15,17 @@ import java.util.UUID
 
 @Service
 class TransactionLedgerService(
+    private val accountRepository: AccountRepository,
     private val accountEntryRepository: AccountEntryRepository
 ) {
+    /** Locks every account the given transactions touch, plus any they are about to move to. */
+    fun lockAccounts(workspaceId: UUID, transactions: Collection<Transaction>, alsoLock: Collection<UUID> = emptyList()) {
+        val accountIds = transactions.flatMap { listOfNotNull(it.account.id, it.destinationAccount?.id) } + alsoLock
+        if (accountIds.isNotEmpty()) {
+            accountRepository.lockAllByIds(workspaceId, accountIds.toSet())
+        }
+    }
+
     fun apply(transaction: Transaction) {
         val transactionId = transaction.id ?: throw IllegalStateException("Transaction ID is missing")
         val now = Instant.now()
