@@ -10,12 +10,10 @@ import {
   TopCustomer,
   UnpaidInvoice
 } from './report.models';
-import { WorkspaceRequestContext } from '../shared/workspace-request-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class ReportService {
   private readonly http = inject(HttpClient);
-  private readonly workspaceRequestContext = inject(WorkspaceRequestContext);
 
   incomeExpense(filters: ReportFilters): Promise<MonthlyIncomeExpense[]> {
     return lastValueFrom(this.http.get<MonthlyIncomeExpense[]>('/api/reports/income-expense', this.options(filters)));
@@ -44,7 +42,6 @@ export class ReportService {
   async downloadCsv(report: string, filters: ReportFilters): Promise<void> {
     const params = this.params(filters).set('report', report);
     const response = await lastValueFrom(this.http.get('/api/reports/export.csv', {
-      headers: this.workspaceRequestContext.headers(),
       params,
       observe: 'response',
       responseType: 'blob'
@@ -60,7 +57,7 @@ export class ReportService {
   }
 
   private options(filters: ReportFilters) {
-    return { headers: this.workspaceRequestContext.headers(), params: this.params(filters) };
+    return { params: this.params(filters) };
   }
 
   private params(filters: ReportFilters): HttpParams {
@@ -79,5 +76,4 @@ export class ReportService {
     }
     return params;
   }
-
 }

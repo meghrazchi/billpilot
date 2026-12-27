@@ -21,6 +21,8 @@ export interface WorkspaceInvitation {
   role: WorkspaceRole;
   status: 'PENDING' | 'ACCEPTED' | 'REVOKED';
   createdAt: string;
+  expiresAt: string;
+  expired: boolean;
 }
 
 export interface InvitationPreview {
@@ -31,15 +33,13 @@ export interface InvitationPreview {
   role: WorkspaceRole;
   status: 'PENDING' | 'ACCEPTED' | 'REVOKED';
   createdAt: string;
+  expiresAt: string;
+  expired: boolean;
 }
 
 export interface AcceptInvitationResponse {
   workspace: WorkspaceSummary;
   invitation: WorkspaceInvitation;
-}
-
-export interface AcceptInvitationRequest {
-  email?: string;
 }
 
 export interface WorkspaceDetail {

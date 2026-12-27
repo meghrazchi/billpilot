@@ -1,0 +1,131 @@
+<div class="page">
+  <app-page-header [heading]="'Overview' | t" [subheading]="month | day: 'monthYear'">
+    @if (workspace.canEdit() && accounts.activeAccounts().length) {
+      <a mat-stroked-button routerLink="/transactions/intake">{{ 'Scan receipt' | t }}</a>
+      <button mat-flat-button type="button" (click)="add()">{{ 'Add transaction' | t }}</button>
+    }
+  </app-page-header>
+
+  @if (summaryQuery.data(); as summary) {
+    @if (isNew() && workspace.canEdit() && accounts.accountsQuery.isSuccess()) {
+      <section class="card">
+        <div class="card-head"><h2>{{ 'Get started' | t }}</h2></div>
+        <ul class="rows steps">
+          @for (step of steps(); track step.path) {
+            <li class="row">
+              <mat-icon fontSet="material-icons-outlined" [class]="step.done ? 'done' : 'todo'" [attr.aria-label]="(step.done ? 'Done' : 'To do') | t" aria-hidden="false">
+                {{ step.done ? 'check_circle' : 'radio_button_unchecked' }}
+              </mat-icon>
+              @if (step.done) {
+                <span class="muted">{{ step.label | t }}</span>
+              } @else {
+                <a [routerLink]="step.path">{{ step.label | t }}</a>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (accounts.accounts().length) {
+      @if (summary.mixedCurrencies) {
+        <p class="notice">{{ 'Your accounts use several currencies. Income, spending and the chart add them up without converting.' | t }}</p>
+      }
+      <div class="stats">
+        <div class="stat">
+          <span>{{ 'Total balance' | t }}</span>
+          @for (total of accounts.totals(); track total.currency) {
+            <strong>{{ total.balance | money: total.currency }}</strong>
+          }
+        </div>
+        <div class="stat">
+          <span>{{ 'Income this month' | t }}</span>
+          <strong>{{ summary.monthIncome | money: summary.currency }}</strong>
+          <small>{{ 'Last month: {amount}' | t: { amount: (summary.previousMonthIncome | money: summary.currency) } }}</small>
+        </div>
+        <div class="stat">
+          <span>{{ 'Spending this month' | t }}</span>
+          <strong>{{ summary.monthExpense | money: summary.currency }}</strong>
+          <small>{{ 'Last month: {amount}' | t: { amount: (summary.previousMonthExpense | money: summary.currency) } }}</small>
+        </div>
+        @if (summary.outstandingInvoiceTotal > 0) {
+          <div class="stat">
+            <span>{{ 'Open invoices' | t }}</span>
+            <strong>{{ summary.outstandingInvoiceTotal | money: summary.currency }}</strong>
+            <small><a routerLink="/reports" [queryParams]="{ tab: 'invoices' }">{{ 'Show invoices' | t }}</a></small>
+          </div>
+        }
+      </div>
+
+      <div class="columns">
+        <section class="card">
+          <div class="card-head"><h2>{{ 'Last 6 months' | t }}</h2></div>
+          <app-chart [name]="'Income and spending in the last 6 months' | t" [labels]="chartLabels()" [series]="chartSeries()" [currency]="summary.currency" />
+        </section>
+        <section class="card">
+          <div class="card-head">
+            <h2>{{ 'Top spending' | t }}</h2>
+            <a routerLink="/budgets">{{ 'Budgets' | t }}</a>
+          </div>
+          <div class="spending">
+            @for (item of summary.categoryBreakdown.slice(0, 5); track item.categoryId) {
+              <div>
+                <div class="split">
+                  <span class="truncate">{{ categories.labelOf(item.categoryId, item.categoryName) }}</span>
+                  <span class="amount">{{ item.amount | money: summary.currency }}</span>
+                </div>
+                <div class="meter"><i [style.width.%]="item.percent"></i></div>
+              </div>
+            } @empty {
+              <p class="muted">{{ 'No spending this month' | t }}</p>
+            }
+          </div>
+        </section>
+      </div>
+
+      <div class="columns">
+        <section class="card flush">
+          <div class="card-head">
+            <h2>{{ 'Recent transactions' | t }}</h2>
+            <a routerLink="/transactions">{{ 'Show all' | t }}</a>
+          </div>
+          <ul class="rows">
+            @for (item of summary.recentTransactions; track item.id) {
+              <li class="row">
+                <app-icon-tile [icon]="item.categoryIcon ?? 'swap_horiz'" [color]="item.categoryColor" />
+                <div class="row-main">
+                  <span class="row-title">{{ title(item) }}</span>
+                  <span class="row-meta">{{ item.date | day: 'day' }} · {{ item.accountName }}</span>
+                </div>
+                <app-transaction-amount [type]="item.type" [amount]="item.amount" [currency]="item.currency" />
+              </li>
+            } @empty {
+              <li><app-empty-state [heading]="'No transactions yet' | t" /></li>
+            }
+          </ul>
+        </section>
+        <section class="card flush">
+          <div class="card-head">
+            <h2>{{ 'Next 14 days' | t }}</h2>
+            <a routerLink="/recurring">{{ 'Recurring' | t }}</a>
+          </div>
+          <ul class="rows">
+            @for (bill of summary.upcomingRecurringBills.slice(0, 5); track bill.id) {
+              <li class="row">
+                <div class="row-main">
+                  <span class="row-title">{{ bill.name }}</span>
+                  <span class="row-meta">{{ bill.nextRunAt | day: 'day' }}</span>
+                </div>
+                <span class="amount">{{ bill.amount | money: bill.currency }}</span>
+              </li>
+            } @empty {
+              <li><app-empty-state [heading]="'Nothing planned' | t" /></li>
+            }
+          </ul>
+        </section>
+      </div>
+    }
+  } @else {
+    <div class="card"><app-query-state [query]="summaryQuery" /></div>
+  }
+</div>

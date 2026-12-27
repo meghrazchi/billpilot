@@ -1,759 +1,271 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
-import { MatTooltipModule } from '@angular/material/tooltip';
-import { Transaction } from './transaction.models';
-import { TransactionFormDialogComponent } from './transaction-form-dialog.component';
-import { TransactionListStore } from './transaction-list.store';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { injectQuery, keepPreviousData } from '@tanstack/angular-query-experimental';
+import { AccountService } from '../accounts/account.service';
+import { CategoryService } from '../categories/category.service';
+import { I18nService } from '../i18n/i18n.service';
+import { TranslatePipe } from '../i18n/translate.pipe';
+import { AttachmentsService } from '../shared/attachments.service';
+import { DialogsService } from '../shared/dialogs.service';
+import { DayPipe } from '../shared/format';
+import { transactionTypeLabels } from '../shared/labels';
+import { NotifyService } from '../shared/notify.service';
+import { EmptyStateComponent } from '../shared/ui/empty-state.component';
+import { IconTileComponent } from '../shared/ui/icon-tile.component';
+import { PageHeaderComponent } from '../shared/ui/page-header.component';
+import { QueryStateComponent } from '../shared/ui/query-state.component';
+import { toIsoDate } from '../shared/utils/date.utils';
+import { WorkspaceService } from '../workspaces/workspace.service';
+import { TransactionAmountComponent } from './transaction-amount.component';
+import { TransactionDialogComponent } from './transaction-dialog.component';
+import { Transaction, TransactionFilters, TransactionType } from './transaction.models';
+import { TransactionService } from './transaction.service';
+
+type Period = 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'LAST_90' | 'CUSTOM';
+
+const pageSize = 25;
+const noFilters = {
+  type: '' as TransactionType | '',
+  accountId: '',
+  categoryId: '',
+  tag: '',
+  amountMin: null as number | null,
+  amountMax: null as number | null
+};
 
 @Component({
   selector: 'app-transaction-list',
-  providers: [TransactionListStore],
   imports: [
-    CurrencyPipe,
-    DatePipe,
-    FormsModule,
-    RouterLink,
-    MatButtonModule,
-    MatCardModule,
-    MatCheckboxModule,
-    MatDialogModule,
-    MatFormFieldModule,
-    MatIconModule,
-    MatInputModule,
-    MatSelectModule,
-    MatTooltipModule
+    DayPipe, EmptyStateComponent, FormsModule, IconTileComponent, MatButtonModule, MatCheckboxModule, MatFormFieldModule,
+    MatIconModule, MatInputModule, MatMenuModule, MatSelectModule, PageHeaderComponent, QueryStateComponent, RouterLink,
+    TransactionAmountComponent, TranslatePipe
   ],
-  template: `
-    <section class="page-shell">
-      <div class="transactions-layout">
-        <header class="transactions-header">
-          <div>
-            <h1 class="page-title">Transactions</h1>
-            <p class="page-subtitle">View and manage your financial activity across all linked accounts.</p>
-          </div>
-          <div class="header-actions">
-            <button mat-stroked-button type="button" (click)="exportCurrent()" [disabled]="!activeWorkspaceId()">
-              <mat-icon aria-hidden="true">download</mat-icon>
-              Export
-            </button>
-            <a mat-stroked-button routerLink="/transactions/intake" [class.disabled-link]="!activeWorkspaceId()">
-              <mat-icon aria-hidden="true">document_scanner</mat-icon>
-              Scan Receipt
-            </a>
-            <button mat-flat-button type="button" class="primary-action" (click)="openCreate()" [disabled]="!activeWorkspaceId()">
-              <mat-icon aria-hidden="true">add</mat-icon>
-              New Transaction
-            </button>
-          </div>
-        </header>
-
-        <mat-card appearance="outlined">
-          <mat-card-content class="filter-row">
-            <mat-form-field appearance="outline">
-              <mat-label>Search</mat-label>
-              <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-              <input matInput placeholder="Merchant..." [ngModel]="search()" (ngModelChange)="search.set($event); resetPage()" />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Account</mat-label>
-              <mat-select [ngModel]="accountId()" (ngModelChange)="accountId.set($event); resetPage()">
-                <mat-option value="">All accounts</mat-option>
-                @for (account of accountService.accounts(); track account.id) {
-                  <mat-option [value]="account.id">{{ account.name }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Category</mat-label>
-              <mat-select [ngModel]="categoryId()" (ngModelChange)="categoryId.set($event); resetPage()">
-                <mat-option value="">All categories</mat-option>
-                @for (category of categoryService.categories(); track category.id) {
-                  <mat-option [value]="category.id">{{ category.name }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Date Range</mat-label>
-              <mat-select [ngModel]="datePreset()" (ngModelChange)="applyDatePreset($event)">
-                <mat-option value="">All dates</mat-option>
-                <mat-option value="LAST_7">Last 7 days</mat-option>
-                <mat-option value="LAST_30">Last 30 days</mat-option>
-                <mat-option value="LAST_90">Last 90 days</mat-option>
-                <mat-option value="THIS_MONTH">This month</mat-option>
-                <mat-option value="LAST_MONTH">Last month</mat-option>
-                <mat-option value="CUSTOM">Custom</mat-option>
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Min</mat-label>
-              <input matInput type="number" [ngModel]="amountMin()" (ngModelChange)="amountMin.set($event); resetPage()" />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Max</mat-label>
-              <input matInput type="number" [ngModel]="amountMax()" (ngModelChange)="amountMax.set($event); resetPage()" />
-            </mat-form-field>
-            <button mat-flat-button type="button" class="filter-reset" (click)="resetFilters()" [disabled]="!hasActiveFilters()">
-              Reset
-            </button>
-            <button
-              mat-stroked-button
-              type="button"
-              class="filter-more"
-              (click)="toggleAdvancedFilters()"
-              matTooltip="More filters"
-            >
-              <mat-icon aria-hidden="true">tune</mat-icon>
-            </button>
-          </mat-card-content>
-
-          @if (showAdvancedFilters()) {
-            <mat-card-content class="filter-advanced">
-              <mat-form-field appearance="outline">
-                <mat-label>Type</mat-label>
-                <mat-select [ngModel]="type()" (ngModelChange)="type.set($event); resetPage()">
-                  <mat-option value="">All types</mat-option>
-                  <mat-option value="INCOME">Income</mat-option>
-                  <mat-option value="EXPENSE">Expense</mat-option>
-                  <mat-option value="TRANSFER">Transfer</mat-option>
-                </mat-select>
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Tag</mat-label>
-                <input matInput [ngModel]="tag()" (ngModelChange)="tag.set($event); resetPage()" />
-              </mat-form-field>
-              @if (datePreset() === 'CUSTOM') {
-                <mat-form-field appearance="outline">
-                  <mat-label>From</mat-label>
-                  <input matInput type="date" [ngModel]="dateFrom()" (ngModelChange)="dateFrom.set($event); resetPage()" />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>To</mat-label>
-                  <input matInput type="date" [ngModel]="dateTo()" (ngModelChange)="dateTo.set($event); resetPage()" />
-                </mat-form-field>
-              }
-            </mat-card-content>
-          }
-        </mat-card>
-
-        <mat-card appearance="outlined" class="transactions-table-card">
-          <mat-card-content>
-            @if (!activeWorkspaceId()) {
-              <div class="warning-alert">
-                <div>
-                  <strong>Select or create a workspace to view transactions.</strong>
-                  <span>Transactions are scoped to the active workspace.</span>
-                </div>
-                <a mat-flat-button routerLink="/workspaces">Go to Workspace</a>
-              </div>
-            } @else if (transactionsQuery.isLoading()) {
-              <p>Loading transactions...</p>
-            } @else if (transactionsQuery.isError()) {
-              <p class="error-message">Transactions could not be loaded. Check the backend log for the API error.</p>
-            } @else {
-              <div class="table-like transactions-table">
-                <div class="table-row table-header">
-                  <div class="checkbox-cell">
-                    <mat-checkbox
-                      [checked]="allVisibleSelected()"
-                      [indeterminate]="someVisibleSelected()"
-                      (change)="toggleSelectAllVisible($event.checked)"
-                    />
-                  </div>
-                  <span class="header-cell">Merchant / Entity</span>
-                  <span class="header-cell">Account</span>
-                  <span class="header-cell">Date</span>
-                  <span class="header-cell">Category & Tags</span>
-                  <span class="header-cell header-amount">Amount</span>
-                  <span class="header-cell header-actions"></span>
-                </div>
-                @for (transaction of transactionsQuery.data()?.items ?? []; track transaction.id) {
-                  <div class="table-row transaction-row" [class.selected]="isSelected(transaction.id)">
-                    <div class="checkbox-cell">
-                      <mat-checkbox [checked]="isSelected(transaction.id)" (change)="toggleSelected(transaction.id, $event.checked)" />
-                    </div>
-                    <div class="merchant-cell">
-                      <span class="merchant-icon" [style.background]="merchantIconBg(transaction)" [style.color]="merchantIconFg(transaction)">
-                        <mat-icon aria-hidden="true">{{ merchantIcon(transaction) }}</mat-icon>
-                      </span>
-                      <div class="merchant-text">
-                        <strong class="merchant-title">{{ transaction.description || label(transaction.type) }}</strong>
-                        <span class="merchant-meta">ID: {{ shortId(transaction.id) }}</span>
-                      </div>
-                    </div>
-                    <span class="account-pill">
-                      {{ transaction.accountName }}
-                      @if (transaction.destinationAccountName) {
-                        -> {{ transaction.destinationAccountName }}
-                      }
-                    </span>
-                    <span class="date-cell">{{ transaction.date | date:'MMM d, y' }}</span>
-                    <div class="tags-cell">
-                      @if (transaction.categoryName) {
-                        <span class="pill category-pill" [style.background]="categoryPillBg(transaction)" [style.color]="categoryPillFg(transaction)">
-                          {{ transaction.categoryName }}
-                        </span>
-                      }
-                      @for (tag of transaction.tags; track tag) {
-                        <span class="pill tag-pill">{{ tag }}</span>
-                      }
-                      @if (attachmentOpenHref(transaction); as attachHref) {
-                        <a
-                          mat-stroked-button
-                          class="attachment-pill"
-                          [href]="attachHref"
-                          target="_blank"
-                          rel="noreferrer"
-                          [attr.aria-label]="'Open attachment for ' + (transaction.description || 'transaction')"
-                        >
-                          <mat-icon aria-hidden="true">attach_file</mat-icon>
-                          Attachment
-                        </a>
-                      }
-                    </div>
-                    <span class="amount-cell" [class.credit]="transaction.type === 'INCOME'" [class.debit]="transaction.type === 'EXPENSE'">
-                      {{ transaction.type === 'INCOME' ? '+' : transaction.type === 'EXPENSE' ? '-' : '' }}{{ transaction.amount | currency:transaction.currency:'symbol':'1.0-0' }}
-                    </span>
-                    <div class="actions-cell">
-                      <button mat-icon-button type="button" (click)="openEdit(transaction)" matTooltip="Edit">
-                        <mat-icon aria-hidden="true">edit</mat-icon>
-                      </button>
-                      <button mat-icon-button type="button" (click)="delete(transaction)" matTooltip="Delete">
-                        <mat-icon aria-hidden="true">delete</mat-icon>
-                      </button>
-                    </div>
-                  </div>
-                } @empty {
-                  <div class="empty-transactions-state">
-                    <p>No transactions match the current filters.</p>
-                  </div>
-                }
-              </div>
-
-              <div class="table-footer">
-                <span class="results-caption">
-                  Showing {{ pageStart() }}-{{ pageEnd() }} of {{ transactionsQuery.data()?.totalItems ?? 0 }} results
-                </span>
-                <div class="pager">
-                  <button mat-icon-button type="button" (click)="previousPage()" [disabled]="page() === 0" aria-label="Previous page">
-                    <mat-icon aria-hidden="true">chevron_left</mat-icon>
-                  </button>
-                  @for (p of visiblePages(); track p) {
-                    @if (p === -1) {
-                      <span class="pager-ellipsis">…</span>
-                    } @else {
-                      <button
-                        mat-button
-                        type="button"
-                        class="pager-page"
-                        [class.active]="p === page()"
-                        (click)="goToPage(p)"
-                      >
-                        {{ p + 1 }}
-                      </button>
-                    }
-                  }
-                  <button
-                    mat-icon-button
-                    type="button"
-                    (click)="nextPage()"
-                    [disabled]="page() + 1 >= (transactionsQuery.data()?.totalPages || 1)"
-                    aria-label="Next page"
-                  >
-                    <mat-icon aria-hidden="true">chevron_right</mat-icon>
-                  </button>
-                </div>
-              </div>
-            }
-          </mat-card-content>
-        </mat-card>
-      </div>
-    </section>
-  `,
-  styles: [
-    `
-      .transactions-layout {
-        width: min(1220px, 100%);
-        margin: 0 auto;
-      }
-
-      .transactions-header {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 16px;
-        margin-bottom: 16px;
-      }
-
-      .header-actions {
-        display: flex;
-        gap: 12px;
-        align-items: center;
-      }
-
-      .header-actions .mat-mdc-button-base mat-icon {
-        margin-right: 6px;
-      }
-
-      .disabled-link {
-        pointer-events: none;
-        opacity: 0.55;
-      }
-
-      .primary-action {
-        --mdc-filled-button-container-color: #003366;
-        --mdc-filled-button-label-text-color: #ffffff;
-      }
-
-      .filter-row {
-        display: grid;
-        grid-template-columns: 1.1fr minmax(160px, 0.9fr) minmax(160px, 0.9fr) minmax(160px, 0.9fr) minmax(110px, 0.6fr) minmax(110px, 0.6fr) auto auto;
-        gap: 12px;
-        align-items: center;
-      }
-
-      .filter-row mat-form-field {
-        width: 100%;
-      }
-
-      .filter-reset {
-        height: 44px;
-        --mdc-filled-button-container-color: rgba(100,116,139,0.14);
-        --mdc-filled-button-label-text-color: #0f172a;
-      }
-
-      .filter-more {
-        height: 44px;
-        min-width: 44px;
-        padding: 0 10px;
-      }
-
-      .filter-more mat-icon {
-        margin: 0;
-      }
-
-      .filter-advanced {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(160px, 1fr));
-        gap: 12px;
-        padding-top: 0;
-      }
-
-      .transactions-table-card {
-        margin-top: 16px;
-      }
-
-      .transactions-table {
-        display: block;
-      }
-
-      .table-header {
-        background: #f1f5f9;
-        border-radius: 12px;
-        grid-template-columns: 44px minmax(280px, 2fr) minmax(140px, 1.1fr) minmax(120px, 0.9fr) minmax(200px, 1.4fr) minmax(120px, 0.8fr) auto;
-        font-size: 11px;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        color: #64748b;
-      }
-
-      .table-header .header-cell {
-        padding: 12px 10px;
-      }
-
-      .table-header .header-amount {
-        text-align: right;
-        justify-self: end;
-        white-space: nowrap;
-      }
-
-      .transaction-row {
-        grid-template-columns: 44px minmax(280px, 2fr) minmax(140px, 1.1fr) minmax(120px, 0.9fr) minmax(200px, 1.4fr) minmax(120px, 0.8fr) auto;
-        align-items: center;
-        padding: 10px 16px;
-        border-bottom: 1px solid rgba(148,163,184,0.25);
-      }
-
-      .transaction-row:last-child {
-        border-bottom: 0;
-      }
-
-      .transaction-row.selected {
-        background: rgba(0,122,255,0.06);
-      }
-
-      .checkbox-cell {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .merchant-cell {
-        display: flex;
-        gap: 12px;
-        align-items: center;
-        padding: 6px 0;
-      }
-
-      .merchant-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex: 0 0 auto;
-      }
-
-      .merchant-icon mat-icon {
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-        line-height: 20px;
-        display: block;
-      }
-
-      .merchant-text {
-        display: grid;
-        gap: 2px;
-      }
-
-      .merchant-title {
-        font-size: 13px;
-        font-weight: 800;
-        color: #0f172a;
-      }
-
-      .merchant-meta {
-        font-size: 12px;
-        color: #64748b;
-      }
-
-      .account-pill {
-        justify-self: start;
-        margin-left: 10px;
-        padding: 4px 10px;
-        border-radius: 999px;
-        background: rgba(100,116,139,0.12);
-        color: #475569;
-        font-size: 12px;
-        font-weight: 700;
-        white-space: nowrap;
-      }
-
-      .date-cell {
-        color: #475569;
-        font-size: 12px;
-        font-weight: 700;
-        padding: 0 10px;
-        white-space: nowrap;
-      }
-
-      .tags-cell {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        padding: 0 10px;
-      }
-
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-      }
-
-      .tag-pill {
-        background: rgba(100,116,139,0.12);
-        color: #475569;
-      }
-
-      .amount-cell {
-        text-align: right;
-        justify-self: end;
-        padding: 0 10px;
-        font-size: 13px;
-        font-weight: 900;
-        color: #0f172a;
-        white-space: nowrap;
-      }
-
-      .amount-cell.credit {
-        color: #007aff;
-      }
-
-      .amount-cell.debit {
-        color: #dc2626;
-      }
-
-      .actions-cell {
-        display: flex;
-        justify-content: flex-end;
-        padding-right: 6px;
-        gap: 6px;
-        opacity: 0.6;
-      }
-
-      .transaction-row:hover .actions-cell {
-        opacity: 1;
-      }
-
-      .actions-cell .mat-mdc-icon-button {
-        width: 36px;
-        height: 36px;
-      }
-
-      .attachment-pill {
-        height: 26px;
-        padding: 0 8px;
-        min-width: unset;
-        border-radius: 999px;
-      }
-
-      a.attachment-pill {
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-      }
-
-      .attachment-pill mat-icon {
-        margin-right: 4px;
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-      }
-
-      .empty-transactions-state {
-        min-height: 220px;
-        margin: 12px 0;
-        padding: 24px 20px;
-        border: 1px dashed rgba(148, 163, 184, 0.4);
-        border-radius: 12px;
-        background: #f8fafc;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-      }
-
-      .empty-transactions-state p {
-        margin: 0;
-        color: #64748b;
-        font-size: 14px;
-        font-weight: 700;
-      }
-
-      .table-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 16px 6px 4px;
-      }
-
-      .results-caption {
-        color: #64748b;
-        font-size: 12px;
-        font-weight: 700;
-      }
-
-      .pager {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .pager-ellipsis {
-        padding: 0 6px;
-        color: #94a3b8;
-        font-weight: 800;
-      }
-
-      .pager-page {
-        min-width: 34px;
-        height: 34px;
-        padding: 0;
-        border-radius: 8px;
-        font-weight: 800;
-        color: #334155;
-      }
-
-      .pager-page.active {
-        background: #003366;
-        color: #ffffff;
-      }
-
-      .error-message {
-        color: #b91c1c;
-      }
-
-      .warning-alert {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        padding: 14px 16px;
-        border: 1px solid #fed7aa;
-        border-radius: 8px;
-        background: #fff7ed;
-        color: #92400e;
-      }
-
-      .warning-alert strong,
-      .warning-alert span {
-        display: block;
-      }
-
-      .warning-alert strong {
-        font-size: 14px;
-        font-weight: 800;
-      }
-
-      .warning-alert span {
-        margin-top: 3px;
-        color: #9a3412;
-        font-size: 13px;
-      }
-
-      .warning-alert .mat-mdc-unelevated-button {
-        flex: 0 0 auto;
-        --mdc-filled-button-container-color: #f97316;
-        --mdc-filled-button-label-text-color: #ffffff;
-      }
-
-      @media (max-width: 900px) {
-        .transactions-header {
-          flex-direction: column;
-          align-items: stretch;
-        }
-
-        .header-actions {
-          justify-content: flex-end;
-          flex-wrap: wrap;
-        }
-
-        .filter-row {
-          grid-template-columns: 1fr;
-        }
-
-        .filter-advanced {
-          grid-template-columns: 1fr;
-        }
-
-        .transaction-row,
-        .table-header {
-          grid-template-columns: 1fr;
-        }
-
-        .account-pill {
-          margin-left: 0;
-        }
-
-        .actions-cell {
-          justify-content: flex-start;
-          padding: 0 10px 10px;
-        }
-      }
-    `
-  ]
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './transaction-list.component.html',
+  styleUrl: './transaction-list.component.scss'
 })
 export class TransactionListComponent {
-  readonly store = inject(TransactionListStore);
-  readonly transactionService = this.store.transactionService;
-  readonly accountService = this.store.accountService;
-  readonly categoryService = this.store.categoryService;
-  private readonly dialog = inject(MatDialog);
-  private readonly router = inject(Router);
-  readonly search = this.store.search;
-  readonly accountId = this.store.accountId;
-  readonly categoryId = this.store.categoryId;
-  readonly type = this.store.type;
-  readonly tag = this.store.tag;
-  readonly dateFrom = this.store.dateFrom;
-  readonly dateTo = this.store.dateTo;
-  readonly amountMin = this.store.amountMin;
-  readonly amountMax = this.store.amountMax;
-  readonly datePreset = this.store.datePreset;
-  readonly showAdvancedFilters = this.store.showAdvancedFilters;
-  readonly page = this.store.page;
-  readonly selected = this.store.selected;
-  readonly activeWorkspaceId = this.store.activeWorkspaceId;
-  readonly pageStart = this.store.pageStart;
-  readonly pageEnd = this.store.pageEnd;
-  readonly visiblePages = this.store.visiblePages;
-  readonly transactionsQuery = this.store.transactionsQuery;
+  private readonly transactions = inject(TransactionService);
+  private readonly dialogs = inject(DialogsService);
+  private readonly notify = inject(NotifyService);
+  private readonly i18n = inject(I18nService);
+  readonly accounts = inject(AccountService);
+  readonly categories = inject(CategoryService);
+  readonly workspace = inject(WorkspaceService);
+  readonly attachments = inject(AttachmentsService);
+  readonly typeLabels = transactionTypeLabels;
+  readonly types = Object.keys(transactionTypeLabels) as TransactionType[];
+  readonly periods: { value: Period; label: string }[] = [
+    { value: 'THIS_MONTH', label: 'This month' },
+    { value: 'LAST_MONTH', label: 'Last month' },
+    { value: 'LAST_90', label: 'Last 90 days' },
+    { value: 'ALL', label: 'All time' },
+    { value: 'CUSTOM', label: 'Custom dates' }
+  ];
 
-  attachmentOpenHref(transaction: Transaction): string | null { return this.store.attachmentOpenHref(transaction); }
+  readonly search = signal('');
+  private readonly appliedSearch = signal('');
+  readonly period = signal<Period>('LAST_90');
+  readonly from = signal('');
+  readonly to = signal('');
+  readonly filters = signal({ ...noFilters });
+  readonly showFilters = signal(false);
+  readonly page = signal(0);
+  readonly emptySelection: ReadonlyMap<string, Transaction> = new Map();
+  readonly selected = signal(this.emptySelection);
 
-  openCreate(): void {
-    this.dialog.open(TransactionFormDialogComponent, {
-      data: { accounts: this.accountService.accounts(), categories: this.categoryService.categories() }
-    }).afterClosed().subscribe((result) => {
-      if (result) {
-        this.transactionService.createTransactionMutation.mutate(result);
+  readonly filterCount = computed(
+    () => Object.values(this.filters()).filter((value) => value !== '' && value !== null).length
+  );
+  readonly isFiltered = computed(() => !!this.appliedSearch() || this.filterCount() > 0 || this.period() !== 'ALL');
+
+  private readonly request = computed<TransactionFilters>(() => {
+    const { type, ...rest } = this.filters();
+    return {
+      ...rest,
+      ...this.range(),
+      type: type || undefined,
+      search: this.appliedSearch(),
+      page: this.page(),
+      size: pageSize
+    };
+  });
+
+  readonly query = injectQuery(() => ({
+    queryKey: ['transactions', this.workspace.apiWorkspaceId(), this.request()],
+    queryFn: () => this.transactions.list(this.request()),
+    enabled: !!this.workspace.apiWorkspaceId(),
+    placeholderData: keepPreviousData
+  }));
+
+  readonly days = computed(() => {
+    const days: { date: string; items: Transaction[] }[] = [];
+    for (const item of this.query.data()?.items ?? []) {
+      if (days.at(-1)?.date !== item.date) days.push({ date: item.date, items: [] });
+      days.at(-1)?.items.push(item);
+    }
+    return days;
+  });
+  readonly pageStart = computed(() => this.page() * pageSize + 1);
+  readonly pageEnd = computed(() => Math.min(this.query.data()?.totalItems ?? 0, (this.page() + 1) * pageSize));
+
+  /** Categories that fit every selected transaction. Empty when the selection mixes types. */
+  readonly bulkCategories = computed(() => {
+    const types = new Set([...this.selected().values()].map((item) => item.type));
+    if (types.size !== 1) return [];
+    return this.categories.categories().filter((item) => types.has(item.type) && !item.isArchived);
+  });
+
+  constructor() {
+    const params = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.filters.update((filters) => ({
+      ...filters,
+      accountId: params.get('accountId') ?? '',
+      categoryId: params.get('categoryId') ?? ''
+    }));
+    const [from, to] = [params.get('from'), params.get('to')];
+    if (from && to) {
+      this.from.set(from);
+      this.to.set(to);
+      this.period.set('CUSTOM');
+    }
+
+    effect((onCleanup) => {
+      const text = this.search().trim();
+      const timer = setTimeout(() => {
+        if (text !== untracked(this.appliedSearch)) {
+          this.appliedSearch.set(text);
+          this.resetView();
+        }
+      }, 300);
+      onCleanup(() => clearTimeout(timer));
+    });
+
+    // Deleting the last rows of the last page would otherwise leave an empty page behind.
+    effect(() => {
+      const data = this.query.data();
+      if (data && !this.query.isPlaceholderData() && data.items.length === 0 && this.page() > 0) {
+        this.page.set(Math.max(0, data.totalPages - 1));
       }
     });
   }
 
-  openEdit(transaction: Transaction): void {
-    this.router.navigate(['/transactions', transaction.id, 'edit']);
+  setPeriod(period: Period): void {
+    if (period === 'CUSTOM' && !this.from()) {
+      const today = new Date();
+      this.from.set(toIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)));
+      this.to.set(toIsoDate(today));
+    }
+    this.period.set(period);
+    this.resetView();
   }
 
-  delete(transaction: Transaction): void {
-    this.transactionService.deleteTransactionMutation.mutate(transaction.id);
+  setFilter<K extends keyof typeof noFilters>(name: K, value: (typeof noFilters)[K]): void {
+    this.filters.update((filters) => ({ ...filters, [name]: value }));
+    this.resetView();
   }
 
-  exportCurrent(): void {
-    const selected = this.store.selected();
-    const allRows = this.transactionsQuery.data()?.items ?? [];
-    const rows = selected.size > 0 ? allRows.filter((transaction) => selected.has(transaction.id)) : allRows;
-    const csv = ['date,type,account,category,amount,currency,description', ...rows.map((transaction) =>
-      [transaction.date, transaction.type, transaction.accountName, transaction.categoryName ?? '', transaction.amount, transaction.currency, transaction.description ?? '']
-        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-        .join(',')
-    )].join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'transactions.csv';
-    anchor.click();
-    URL.revokeObjectURL(url);
+  clearFilters(): void {
+    this.search.set('');
+    this.appliedSearch.set('');
+    this.filters.set({ ...noFilters });
+    this.period.set('ALL');
+    this.resetView();
   }
 
-  toggleSelected(transactionId: string, checked: boolean): void { this.store.toggleSelected(transactionId, checked); }
-  isSelected(transactionId: string): boolean { return this.store.isSelected(transactionId); }
-  allVisibleSelected(): boolean { return this.store.allVisibleSelected(); }
-  someVisibleSelected(): boolean { return this.store.someVisibleSelected(); }
-  toggleSelectAllVisible(checked: boolean): void { this.store.toggleSelectAllVisible(checked); }
-  toggleAdvancedFilters(): void { this.store.toggleAdvancedFilters(); }
-  resetPage(): void { this.store.resetPage(); }
-  goToPage(target: number): void { this.store.goToPage(target); }
-  previousPage(): void { this.store.previousPage(); }
-  nextPage(): void { this.store.nextPage(); }
-  label(value: string): string { return this.store.label(value); }
-  hasActiveFilters(): boolean { return this.store.hasActiveFilters(); }
-  resetFilters(): void { this.store.resetFilters(); }
-  applyDatePreset(preset: '' | 'LAST_7' | 'LAST_30' | 'LAST_90' | 'THIS_MONTH' | 'LAST_MONTH' | 'CUSTOM'): void { this.store.applyDatePreset(preset); }
-  shortId(value: string): string { return this.store.shortId(value); }
-  merchantIcon(transaction: Transaction): string { return this.store.merchantIcon(transaction); }
-  merchantIconBg(transaction: Transaction): string { return this.store.merchantIconBg(transaction); }
-  merchantIconFg(transaction: Transaction): string { return this.store.merchantIconFg(transaction); }
-  categoryPillBg(transaction: Transaction): string { return this.store.categoryPillBg(transaction); }
-  categoryPillFg(transaction: Transaction): string { return this.store.categoryPillFg(transaction); }
+  resetView(): void {
+    this.page.set(0);
+    this.selected.set(this.emptySelection);
+  }
+
+  toggle(transaction: Transaction, checked: boolean): void {
+    const selected = new Map(this.selected());
+    if (checked) selected.set(transaction.id, transaction);
+    else selected.delete(transaction.id);
+    this.selected.set(selected);
+  }
+
+  title(item: Transaction): string {
+    return item.description || this.categoryName(item) || this.i18n.t(this.typeLabels[item.type]);
+  }
+
+  details(item: Transaction): string {
+    const account = item.type === 'TRANSFER' ? `${item.accountName} → ${item.destinationAccountName}` : item.accountName;
+    return [this.categoryName(item), account, ...item.tags.map((tag) => `#${tag}`)].filter(Boolean).join(' · ');
+  }
+
+  async edit(transaction?: Transaction): Promise<void> {
+    const data = { transaction, accountId: this.filters().accountId || undefined };
+    if (await this.dialogs.open(TransactionDialogComponent, data)) {
+      this.notify.show(transaction ? 'Transaction saved' : 'Transaction added');
+    }
+  }
+
+  async remove(transaction: Transaction): Promise<void> {
+    const confirmed = await this.dialogs.confirm({
+      title: this.i18n.t('Delete “{name}”?', { name: this.title(transaction) }),
+      message: this.i18n.t('The account balance is corrected. This cannot be undone.'),
+      action: this.i18n.t('Delete')
+    });
+    if (!confirmed) return;
+    await this.notify.run(
+      () => this.transactions.deleteTransactionMutation.mutateAsync(transaction.id),
+      'Transaction deleted'
+    );
+    this.toggle(transaction, false);
+  }
+
+  async removeSelected(): Promise<void> {
+    const transactionIds = [...this.selected().keys()];
+    const confirmed = await this.dialogs.confirm({
+      title: this.i18n.t('Delete {count} transactions?', { count: transactionIds.length }),
+      message: this.i18n.t('The account balances are corrected. This cannot be undone.'),
+      action: this.i18n.t('Delete')
+    });
+    if (!confirmed) return;
+    const done = await this.notify.run(
+      () => this.transactions.bulkDeleteMutation.mutateAsync({ transactionIds }),
+      'Transactions deleted'
+    );
+    if (done) this.selected.set(this.emptySelection);
+  }
+
+  async moveSelected(categoryId: string): Promise<void> {
+    const done = await this.notify.run(
+      () =>
+        this.transactions.bulkUpdateMutation.mutateAsync({ transactionIds: [...this.selected().keys()], categoryId }),
+      'Category changed'
+    );
+    if (done) this.selected.set(this.emptySelection);
+  }
+
+  private categoryName(item: Transaction): string {
+    return item.categoryName ? this.categories.label(item.categoryName, item.categoryIsDefault) : '';
+  }
+
+  private range(): { dateFrom: string; dateTo: string } {
+    const today = new Date();
+    const day = (monthOffset: number, date: number) =>
+      toIsoDate(new Date(today.getFullYear(), today.getMonth() + monthOffset, date));
+    switch (this.period()) {
+      case 'THIS_MONTH':
+        return { dateFrom: day(0, 1), dateTo: day(1, 0) };
+      case 'LAST_MONTH':
+        return { dateFrom: day(-1, 1), dateTo: day(0, 0) };
+      case 'LAST_90':
+        return { dateFrom: day(0, today.getDate() - 90), dateTo: '' };
+      case 'CUSTOM':
+        return { dateFrom: this.from(), dateTo: this.to() };
+      default:
+        return { dateFrom: '', dateTo: '' };
+    }
+  }
 }

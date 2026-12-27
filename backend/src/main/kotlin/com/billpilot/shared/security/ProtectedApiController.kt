@@ -2,8 +2,6 @@ package com.billpilot.shared.security
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
-import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.Authentication
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -44,29 +42,6 @@ class ProtectedApiController(
 ) {
     private val auth0Client = restClientBuilder.baseUrl(issuer.trimEnd('/')).build()
 
-    @GetMapping("/public")
-    fun publicMessage() = ApiMessage("Public BillPilot API is reachable")
-
-    @GetMapping("/protected")
-    fun protectedMessage(authentication: Authentication) =
-        ApiMessage("Authenticated as ${authentication.name}")
-
-    @GetMapping("/owner")
-    @PreAuthorize("hasRole('OWNER')")
-    fun ownerMessage() = ApiMessage("Owner access granted")
-
-    @GetMapping("/admin")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    fun adminMessage() = ApiMessage("Admin access granted")
-
-    @GetMapping("/member")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'MEMBER')")
-    fun memberMessage() = ApiMessage("Member access granted")
-
-    @GetMapping("/viewer")
-    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'MEMBER', 'VIEWER')")
-    fun viewerMessage() = ApiMessage("Viewer access granted")
-
     @GetMapping("/profile")
     fun profile(@AuthenticationPrincipal jwt: Jwt): ProfileResponse {
         val roles = jwt.claims[rolesClaim] as? List<*> ?: emptyList<String>()
@@ -81,9 +56,6 @@ class ProtectedApiController(
             permissions = permissions.filterIsInstance<String>()
         )
     }
-
-    @PostMapping("/auth/logout")
-    fun logout() = ApiMessage("Logout is handled by Auth0; local API session is stateless")
 
     @PostMapping("/profile/password-change")
     fun passwordChange(@AuthenticationPrincipal jwt: Jwt): ApiMessage {

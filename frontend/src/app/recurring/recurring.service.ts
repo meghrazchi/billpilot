@@ -1,25 +1,20 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
-import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { injectMutation, injectQuery } from '@tanstack/angular-query-experimental';
 import { lastValueFrom } from 'rxjs';
 import { WorkspaceService } from '../workspaces/workspace.service';
 import { RecurringRule, RecurringRuleRequest, WorkspaceRecurringRun } from './recurring.models';
-import { WorkspaceRequestContext } from '../shared/workspace-request-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class RecurringService {
   private readonly http = inject(HttpClient);
-  private readonly queryClient = inject(QueryClient);
   private readonly workspaceService = inject(WorkspaceService);
-  private readonly workspaceRequestContext = inject(WorkspaceRequestContext);
   private readonly activeWorkspaceId = computed(() => this.workspaceService.apiWorkspaceId());
 
   readonly rulesQuery = injectQuery(() => ({
     queryKey: ['recurring-rules', this.activeWorkspaceId() ?? 'none'],
-    queryFn: () => lastValueFrom(this.http.get<RecurringRule[]>('/api/recurring-rules', { headers: this.workspaceRequestContext.headers() })),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
+    queryFn: () => lastValueFrom(this.http.get<RecurringRule[]>('/api/recurring-rules')),
+    enabled: !!this.activeWorkspaceId()
   }));
 
   readonly runsQuery = injectQuery(() => ({
@@ -27,55 +22,38 @@ export class RecurringService {
     queryFn: () =>
       lastValueFrom(
         this.http.get<WorkspaceRecurringRun[]>('/api/recurring-rules/runs', {
-          headers: this.workspaceRequestContext.headers(),
           params: { limit: '50' }
         })
       ),
-    enabled: !!this.activeWorkspaceId(),
-    retry: false,
-    refetchOnWindowFocus: false
+    enabled: !!this.activeWorkspaceId()
   }));
 
   readonly createRuleMutation = injectMutation(() => ({
     mutationFn: (request: RecurringRuleRequest) =>
-      lastValueFrom(this.http.post<RecurringRule>('/api/recurring-rules', request, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+      lastValueFrom(this.http.post<RecurringRule>('/api/recurring-rules', request))
   }));
 
   readonly updateRuleMutation = injectMutation(() => ({
     mutationFn: ({ ruleId, request }: { ruleId: string; request: RecurringRuleRequest }) =>
-      lastValueFrom(this.http.patch<RecurringRule>(`/api/recurring-rules/${ruleId}`, request, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+      lastValueFrom(this.http.patch<RecurringRule>(`/api/recurring-rules/${ruleId}`, request))
   }));
 
   readonly pauseRuleMutation = injectMutation(() => ({
     mutationFn: (ruleId: string) =>
-      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/pause`, {}, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/pause`, {}))
   }));
 
   readonly resumeRuleMutation = injectMutation(() => ({
     mutationFn: (ruleId: string) =>
-      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/resume`, {}, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/resume`, {}))
   }));
 
   readonly runNowMutation = injectMutation(() => ({
     mutationFn: (ruleId: string) =>
-      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/run-now`, {}, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+      lastValueFrom(this.http.post<RecurringRule>(`/api/recurring-rules/${ruleId}/run-now`, {}))
   }));
 
   readonly deleteRuleMutation = injectMutation(() => ({
-    mutationFn: (ruleId: string) => lastValueFrom(this.http.delete<void>(`/api/recurring-rules/${ruleId}`, { headers: this.workspaceRequestContext.headers() })),
-    onSuccess: () => this.invalidateRules()
+    mutationFn: (ruleId: string) => lastValueFrom(this.http.delete<void>(`/api/recurring-rules/${ruleId}`))
   }));
-
-  invalidateRules(): void {
-    this.queryClient.invalidateQueries({ queryKey: ['recurring-rules'] });
-    this.queryClient.invalidateQueries({ queryKey: ['recurring-runs'] });
-    this.queryClient.invalidateQueries({ queryKey: ['transactions'] });
-    this.queryClient.invalidateQueries({ queryKey: ['accounts'] });
-  }
-
 }

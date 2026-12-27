@@ -1,104 +1,96 @@
-@if (auth.isAuthenticated$ | async) {
-  <div class="app-frame">
-    <aside class="app-sidebar">
-      <a class="brand-lockup" routerLink="/dashboard">
-        <span class="brand-mark" aria-hidden="true">
-          <img class="brand-logo" src="/brand/billpilot-mark.svg" alt="">
-        </span>
-        <span>
-          <strong>{{ appName }}</strong>
-          <small>{{ 'app.tagline' | t }}</small>
-        </span>
+<ng-template #nav>
+  <a class="brand" routerLink="/dashboard" (click)="menuOpen.set(false)">
+    <img src="/brand/billpilot-mark.svg" alt="" width="26" height="26" />
+    {{ appName }}
+  </a>
+
+  @if (workspaceService.activeWorkspace(); as active) {
+    <button class="switcher" type="button" [matMenuTriggerFor]="workspaceMenu" [attr.aria-label]="'Switch workspace' | t">
+      <span class="truncate">{{ active.name }}</span>
+      <mat-icon fontSet="material-icons-outlined">unfold_more</mat-icon>
+    </button>
+  }
+
+  <nav [attr.aria-label]="'Main navigation' | t">
+    @for (item of mainItems; track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
+        <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
       </a>
+    }
+    <hr />
+    @for (item of setupItems; track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
+        <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
+      </a>
+    }
+  </nav>
 
-      <nav class="side-nav" aria-label="Primary">
-        <a routerLink="/dashboard" routerLinkActive="active">{{ 'menu.dashboard' | t }}</a>
-        <a routerLink="/transactions" routerLinkActive="active">{{ 'menu.transactions' | t }}</a>
-        <a routerLink="/budgets" routerLinkActive="active">{{ 'menu.budgets' | t }}</a>
-        <a routerLink="/reports" routerLinkActive="active">{{ 'menu.reports' | t }}</a>
-        <a routerLink="/accounts" routerLinkActive="active">{{ 'menu.accounts' | t }}</a>
-        <a routerLink="/categories" routerLinkActive="active">{{ 'menu.categories' | t }}</a>
-        <a routerLink="/recurring" routerLinkActive="active">{{ 'menu.recurring' | t }}</a>
-        <a routerLink="/workspaces" routerLinkActive="active">{{ 'menu.workspace' | t }}</a>
-        <a routerLink="/profile" routerLinkActive="active">{{ 'menu.profile' | t }}</a>
-      </nav>
-    </aside>
+  <button class="user" type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu' | t">
+    <mat-icon fontSet="material-icons-outlined">account_circle</mat-icon>
+    <span class="truncate">{{ displayName() }}</span>
+  </button>
+</ng-template>
 
-    <div class="app-body">
-      <mat-toolbar class="app-toolbar">
-        <span class="toolbar-spacer"></span>
-        @if (workspaceService.activeWorkspace(); as activeWorkspace) {
-          <mat-form-field class="workspace-select" appearance="outline">
-            <mat-label>{{ 'toolbar.workspace' | t }}</mat-label>
-            <mat-select [value]="activeWorkspace.id" (selectionChange)="workspaceService.setActiveWorkspace($event.value)">
-              @for (workspace of workspaceService.workspaces(); track workspace.id) {
-                <mat-option [value]="workspace.id">{{ workspace.name }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-        }
-        <mat-form-field class="workspace-select" appearance="outline">
-          <mat-label>{{ 'lang.label' | t }}</mat-label>
-          <mat-select [value]="i18n.language()" (selectionChange)="i18n.setLanguage($event.value)">
-            @for (language of languages; track language) {
-              <mat-option [value]="language">{{ ('lang.' + language) | t }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <button class="header-icon-button" type="button" mat-icon-button [attr.aria-label]="'toolbar.notifications' | t">
-          <mat-icon>notifications</mat-icon>
-        </button>
-        <button class="header-icon-button" type="button" mat-icon-button [attr.aria-label]="'toolbar.help' | t">
-          <mat-icon>help_outline</mat-icon>
-        </button>
-        <button class="profile-button" type="button" mat-button [matMenuTriggerFor]="profileMenu" [attr.aria-label]="'toolbar.openProfileMenu' | t">
-          <mat-icon>account_circle</mat-icon>
-          <span>{{ displayName() }}</span>
-          <mat-icon class="chevron">expand_more</mat-icon>
-        </button>
-        <mat-menu #profileMenu="matMenu" xPosition="before">
-          <a mat-menu-item routerLink="/profile">
-            <mat-icon>person</mat-icon>
-            <span>{{ 'menu.viewProfile' | t }}</span>
-          </a>
-          <a mat-menu-item routerLink="/profile">
-            <mat-icon>settings</mat-icon>
-            <span>{{ 'menu.settings' | t }}</span>
-          </a>
-          <button mat-menu-item type="button" (click)="authActions.logout()">
-            <mat-icon>logout</mat-icon>
-            <span>{{ 'menu.logout' | t }}</span>
+<mat-menu #workspaceMenu="matMenu">
+  @for (workspace of workspaceService.workspaces(); track workspace.id) {
+    <button mat-menu-item type="button" (click)="switchWorkspace(workspace.id)">
+      <mat-icon fontSet="material-icons-outlined">{{ workspace.id === workspaceService.activeWorkspace()?.id ? 'check' : '' }}</mat-icon>
+      {{ workspace.name }}
+    </button>
+  }
+</mat-menu>
+
+<mat-menu #languageMenu="matMenu">
+  @for (language of languages; track language.code) {
+    <button mat-menu-item type="button" (click)="i18n.setLanguage(language.code)">
+      <mat-icon fontSet="material-icons-outlined">{{ language.code === i18n.language() ? 'check' : '' }}</mat-icon>
+      {{ language.name }}
+    </button>
+  }
+</mat-menu>
+
+<mat-menu #userMenu="matMenu">
+  <a mat-menu-item routerLink="/profile" (click)="menuOpen.set(false)">
+    <mat-icon fontSet="material-icons-outlined">person</mat-icon>{{ 'Profile' | t }}
+  </a>
+  <button mat-menu-item type="button" [matMenuTriggerFor]="languageMenu">
+    <mat-icon fontSet="material-icons-outlined">language</mat-icon>{{ 'Language' | t }}
+  </button>
+  <button mat-menu-item type="button" (click)="authActions.logout()">
+    <mat-icon fontSet="material-icons-outlined">logout</mat-icon>{{ 'Log out' | t }}
+  </button>
+</mat-menu>
+
+@if (isAuthenticated()) {
+  <mat-sidenav-container class="shell">
+    <mat-sidenav
+      [mode]="compact() ? 'over' : 'side'"
+      [opened]="!compact() || menuOpen()"
+      (closedStart)="menuOpen.set(false)"
+      [disableClose]="!compact()"
+    >
+      <ng-container [ngTemplateOutlet]="nav" />
+    </mat-sidenav>
+    <mat-sidenav-content>
+      @if (compact()) {
+        <header class="topbar">
+          <button mat-icon-button type="button" (click)="menuOpen.set(true)" [attr.aria-label]="'Open menu' | t">
+            <mat-icon fontSet="material-icons-outlined">menu</mat-icon>
           </button>
-        </mat-menu>
-      </mat-toolbar>
-
-      <main appAutoTranslate>
-        <router-outlet />
-      </main>
-    </div>
-  </div>
+          <strong>{{ appName }}</strong>
+        </header>
+      }
+      <main><router-outlet /></main>
+    </mat-sidenav-content>
+  </mat-sidenav-container>
 } @else {
-  <mat-toolbar class="public-toolbar">
-    <a class="public-brand" routerLink="/">
-      <span class="public-mark" aria-hidden="true">
-        <img class="brand-logo" src="/brand/billpilot-mark.svg" alt="">
-      </span>
-      <span>{{ appName }}</span>
+  <header class="public">
+    <a class="brand" routerLink="/">
+      <img src="/brand/billpilot-mark.svg" alt="" width="26" height="26" />
+      {{ appName }}
     </a>
-    <span class="toolbar-spacer"></span>
-    <mat-form-field class="workspace-select" appearance="outline">
-      <mat-label>{{ 'lang.label' | t }}</mat-label>
-      <mat-select [value]="i18n.language()" (selectionChange)="i18n.setLanguage($event.value)">
-        @for (language of languages; track language) {
-          <mat-option [value]="language">{{ ('lang.' + language) | t }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    <button mat-button type="button" (click)="authActions.signUp()">{{ 'auth.signUp' | t }}</button>
-    <button mat-flat-button type="button" (click)="authActions.login()">{{ 'auth.login' | t }}</button>
-  </mat-toolbar>
-
-  <div appAutoTranslate>
-    <router-outlet />
-  </div>
+    <button mat-button type="button" [matMenuTriggerFor]="languageMenu">{{ 'Language' | t }}</button>
+    <button mat-stroked-button type="button" (click)="authActions.login()">{{ 'Log in' | t }}</button>
+  </header>
+  <main><router-outlet /></main>
 }

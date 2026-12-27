@@ -1,0 +1,82 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search {
+  flex: 1 1 220px;
+}
+
+.period {
+  width: 170px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-items: center;
+  gap: 12px;
+}
+
+.selection {
+  position: sticky;
+  z-index: 1;
+  top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.selection strong {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+.day {
+  padding: 8px 20px;
+  border-block: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.day:first-child {
+  border-top: 0;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 800px) {
+  .period {
+    flex: 1;
+    width: auto;
+  }
+
+  .row {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .row app-icon-tile,
+  .row .attachment {
+    display: none;
+  }
+
+  .day {
+    padding-inline: 16px;
+  }
+}

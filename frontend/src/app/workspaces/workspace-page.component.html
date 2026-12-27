@@ -1,0 +1,126 @@
+<ng-template #createForm>
+  <form class="inline" #form="ngForm" (ngSubmit)="create()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'Workspace name' | t }}</mat-label>
+      <input matInput name="name" [(ngModel)]="name" required maxlength="160" autocomplete="off" />
+    </mat-form-field>
+    <button mat-flat-button type="submit" [disabled]="form.invalid || busy()">{{ 'Create' | t }}</button>
+  </form>
+</ng-template>
+<ng-template #joinForm>
+  <form class="inline" #form="ngForm" (ngSubmit)="join()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'Invitation link' | t }}</mat-label>
+      <input matInput name="invitation" [(ngModel)]="invitation" required autocomplete="off" />
+    </mat-form-field>
+    <button mat-stroked-button type="submit" [disabled]="form.invalid">{{ 'Join' | t }}</button>
+  </form>
+</ng-template>
+
+<div class="page">
+  @if (isNew()) {
+    <app-page-header [heading]="'Welcome to BillPilot' | t" [subheading]="'A workspace holds your accounts, budgets and team.' | t" />
+    <div class="halves">
+      <section class="card">
+        <h2>{{ 'Start your own' | t }}</h2>
+        <p class="muted hint">{{ 'Name it after your household, project or company.' | t }}</p>
+        <ng-container [ngTemplateOutlet]="createForm" />
+      </section>
+      <section class="card">
+        <h2>{{ 'Join a team' | t }}</h2>
+        <p class="muted hint">{{ 'Paste the link from your invitation email.' | t }}</p>
+        <ng-container [ngTemplateOutlet]="joinForm" />
+      </section>
+    </div>
+  } @else {
+    @if (workspaces.workspaceDetailQuery.data(); as workspace) {
+    <app-page-header [heading]="workspace.name" [subheading]="'Your role: {role}' | t: { role: (roleLabels[workspace.role] | t) }" />
+
+    <section class="card flush">
+      <div class="card-head"><h2>{{ 'Members' | t }}</h2></div>
+      @if (workspaces.canManageMembers()) {
+        <form class="invite inline" #form="ngForm" (ngSubmit)="invite(form)">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'Invite by email' | t }}</mat-label>
+            <input matInput type="email" name="email" [(ngModel)]="email" required email autocomplete="off" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="role" subscriptSizing="dynamic">
+            <mat-label>{{ 'Role' | t }}</mat-label>
+            <mat-select name="role" [(ngModel)]="role" panelWidth="300px">
+              <mat-select-trigger>{{ roleLabels[role] | t }}</mat-select-trigger>
+              @for (option of grantable(); track option) {
+                <mat-option [value]="option">
+                  {{ roleLabels[option] | t }}<br /><span class="muted">{{ roleDescriptions[option] | t }}</span>
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="form.invalid || busy()">{{ 'Invite' | t }}</button>
+        </form>
+      }
+      <ul class="rows">
+        @for (member of workspace.members; track member.id) {
+          <li class="row">
+            <div class="row-main">
+              <span class="row-title">{{ emailOf(member) }}</span>
+              <span class="row-meta">{{ 'Since {date}' | t: { date: (member.createdAt | day) } }}</span>
+            </div>
+            @if (canChange(member)) {
+              <mat-form-field appearance="outline" class="role" subscriptSizing="dynamic">
+                <mat-select [ngModel]="member.role" (ngModelChange)="changeRole(member, $event)" [attr.aria-label]="'Role of {name}' | t: { name: emailOf(member) }">
+                  @for (option of grantable(); track option) {
+                    <mat-option [value]="option">{{ roleLabels[option] | t }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            } @else {
+              <span class="badge">{{ roleLabels[member.role] | t }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+
+    @if (invitations().length) {
+      <section class="card flush">
+        <div class="card-head"><h2>{{ 'Open invitations' | t }}</h2></div>
+        <ul class="rows">
+          @for (item of invitations(); track item.id) {
+            <li class="row">
+              <div class="row-main">
+                <span class="row-title">{{ item.email }}</span>
+                <span class="row-meta">
+                  {{ roleLabels[item.role] | t }} · {{ (item.expired ? 'Expired on {date}' : 'Valid until {date}') | t: { date: (item.expiresAt | day) } }}
+                </span>
+              </div>
+              @if (item.expired) {
+                <span class="badge warn">{{ 'Expired' | t }}</span>
+              }
+              @if (workspaces.canManageMembers()) {
+                <button mat-button type="button" (click)="revoke(item)">{{ 'Withdraw' | t }}</button>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <div class="halves">
+      <section class="card">
+        <h2>{{ 'New workspace' | t }}</h2>
+        <p class="muted hint">{{ 'Keep another household, project or company separate.' | t }}</p>
+        <ng-container [ngTemplateOutlet]="createForm" />
+      </section>
+      <section class="card">
+        <h2>{{ 'Join a team' | t }}</h2>
+        <p class="muted hint">{{ 'Paste the link from your invitation email.' | t }}</p>
+        <ng-container [ngTemplateOutlet]="joinForm" />
+      </section>
+    </div>
+  } @else {
+    <div class="card">
+      <app-query-state [query]="workspaces.workspacesQuery.isSuccess() ? workspaces.workspaceDetailQuery : workspaces.workspacesQuery" />
+    </div>
+  }
+  }
+</div>
