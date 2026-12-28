@@ -13,7 +13,7 @@ The confirmed defects are fixed, and every page has been redesigned on one small
 | [0. Fix](#phase-0-fix-confirmed-defects) | Correct data, closed security holes, a working build | Done |
 | [1. Safety net](#phase-1-build-a-safety-net) | Changes are checked automatically | Mostly done: static checks, scanning and end-to-end tests in CI are left |
 | [2. Foundations](#phase-2-strengthen-the-architecture) | The codebase can absorb new features | Frontend mostly done, backend not started |
-| [3. Features](#phase-3-add-features) | New value for users | Started: invoice screens (3.1) and member management (3.2) are done |
+| [3. Features](#phase-3-add-features) | New value for users | Started: invoice screens (3.1), member management (3.2) and notifications (3.3) are done |
 
 Features state what they depend on.
 
@@ -125,9 +125,9 @@ Done: admins can remove members, anyone can leave, owners can hand over ownershi
 
 ### 3.3 Notifications and budget alerts
 
-- **Build:** in-app and email alerts for budget thresholds, overdue invoices, upcoming bills and failed recurring rules, with personal preferences.
-- **Design point:** budgets already store an alert threshold. Record each alert sent so that crossing a threshold notifies people once.
-- **Done when:** each event sends one alert through the channels a person chose.
+Done: members hear about budget thresholds, overdue invoices, upcoming bills and failed recurring rules, in the app and, if they want, by email. Each event is recorded, so it is announced once.
+
+- **Left open:** emails in German, and how long old notifications are kept.
 
 ### 3.4 Transaction import from CSV
 

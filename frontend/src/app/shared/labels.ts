@@ -1,5 +1,6 @@
 import { AccountEntryType, AccountType } from '../accounts/account.models';
 import { InvoiceStatus } from '../invoices/invoice.models';
+import { NotificationKind } from '../notifications/notification.models';
 import { RecurringFrequency, RecurringRunStatus } from '../recurring/recurring.models';
 import { TransactionType } from '../transactions/transaction.models';
 import { AuditedType, HistoryEntry, WorkspaceRole } from '../workspaces/workspace.models';
@@ -113,6 +114,20 @@ export const historyFieldLabels: Record<string, string> = {
   status: 'Status',
   totalAmount: 'Amount',
   type: 'Type'
+};
+
+export const notificationKindLabels: Record<NotificationKind, string> = {
+  BUDGET: 'Budget limits',
+  INVOICE_OVERDUE: 'Overdue invoices',
+  BILL_DUE: 'Upcoming bills',
+  RULE_FAILED: 'Failed bookings'
+};
+
+export const notificationKindTexts: Record<NotificationKind, string> = {
+  BUDGET: 'When a budget reaches its warning level or its limit',
+  INVOICE_OVERDUE: 'When an invoice is not paid by its due date',
+  BILL_DUE: 'Three days before a recurring expense',
+  RULE_FAILED: 'When a recurring entry could not be booked'
 };
 
 export const invitationStatusLabels: Record<string, string> = {

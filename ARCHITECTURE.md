@@ -47,6 +47,7 @@ flowchart TB
       Receipts[receipts]
       Reports[reports]
       Dashboard[dashboard]
+      Notifications[notifications]
       Health[health]
     end
 
@@ -60,6 +61,7 @@ flowchart TB
     Security --> Receipts
     Security --> Reports
     Security --> Dashboard
+    Security --> Notifications
 
     Accounts --> Transactions
     Categories --> Transactions
@@ -69,6 +71,9 @@ flowchart TB
     Recurring --> Invoices
     Invoices --> Reports
     Receipts --> Transactions
+    Budgets --> Notifications
+    Invoices --> Notifications
+    Recurring --> Notifications
 ```
 
 ### Backend responsibilities
@@ -85,6 +90,11 @@ flowchart TB
 - `reports`: reporting views, insights, and CSV export
 - `dashboard`: summary metrics for the main dashboard
 - `audit`: the workspace history. `AuditRecorder` listens to Hibernate and writes an entry for every change to an entity that implements `Audited`, in the same transaction as the change. A database trigger refuses to change or delete entries. Changes without a signed-in person come from the scheduler. Tags on transactions are not recorded
+- `notifications`: alerts about budgets, overdue invoices, upcoming bills and failed recurring rules
+  - `AlertDetector` checks all workspaces every minute. Each event has a unique key in `alerts`, so it is announced once, even with several instances running. One statement writes the event and a notification for every member who wants it
+  - A changed budget can warn again once it is no longer reached. An invoice can be overdue again after its due date changes
+  - `NotificationMailer` puts everything new for a person into one email per workspace. Failed emails are tried five times, with the same idempotency key
+  - Preferences belong to a person and apply to all their workspaces. Email is off by default and only goes to a verified address
 - `health`: health endpoint for readiness checks
 
 ## 3) Frontend Structure
@@ -97,11 +107,12 @@ Each feature has its own folder in `frontend/src/app`, and every page is loaded 
 | `/transactions`, `/transactions/intake` | Transaction list with dialogs for editing, receipt scanning |
 | `/accounts`, `/accounts/:accountId` | Accounts and transfers, balance history |
 | `/invoices`, `/invoices/:invoiceId` | Invoices by status, one invoice with its payments |
+| `/notifications` | Notifications of the current workspace; the bell in the top bar shows how many are new |
 | `/budgets`, `/recurring`, `/categories` | Monthly budgets, recurring rules, categories |
 | `/reports` | Overview, Spending, Cash flow and Invoices, with CSV export |
 | `/workspaces`, `/workspaces/history` | Members and roles, history of changes |
 | `/invitations/:invitationId` | Accepting an invitation |
-| `/profile` | Name, language and password |
+| `/profile` | Name, language, password and notification settings |
 
 These parts are shared by all pages:
 
@@ -213,6 +224,6 @@ flowchart LR
 - The Angular dev server proxies `/api` to `http://localhost:8080`.
 - Flyway applies schema changes on startup.
 - Receipt extraction requires `OPENAI_API_KEY`.
-- Invitation email delivery is skipped when `RESEND_API_KEY` is not configured.
+- Invitations and notifications are not emailed when `RESEND_API_KEY` is not configured.
 - Hibernate only validates the schema (`JPA_DDL_AUTO=validate`).
 - Uploads are stored on local disk, so run one backend instance with persistent storage.

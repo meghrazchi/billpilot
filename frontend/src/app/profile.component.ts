@@ -10,11 +10,12 @@ import { AuthActions } from './auth/auth.actions';
 import { I18nService } from './i18n/i18n.service';
 import { TranslatePipe } from './i18n/translate.pipe';
 import { NotifyService } from './shared/notify.service';
+import { NotificationSettingsComponent } from './notifications/notification-settings.component';
 import { PageHeaderComponent } from './shared/ui/page-header.component';
 
 @Component({
   selector: 'app-profile',
-  imports: [FormsModule, MatButtonModule, MatButtonToggleModule, PageHeaderComponent, TranslatePipe],
+  imports: [FormsModule, MatButtonModule, MatButtonToggleModule, NotificationSettingsComponent, PageHeaderComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -47,6 +48,7 @@ import { PageHeaderComponent } from './shared/ui/page-header.component';
           }
         </ul>
       </section>
+      <app-notification-settings id="notifications" />
       <div><button mat-stroked-button type="button" (click)="actions.logout()">{{ 'Log out' | t }}</button></div>
     </div>
   `,

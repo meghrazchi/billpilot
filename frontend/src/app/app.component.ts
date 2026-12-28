@@ -13,6 +13,7 @@ import { AccountService } from './accounts/account.service';
 import { AuthActions } from './auth/auth.actions';
 import { AppLanguage, I18nService } from './i18n/i18n.service';
 import { TranslatePipe } from './i18n/translate.pipe';
+import { NotificationService } from './notifications/notification.service';
 import { DialogsService } from './shared/dialogs.service';
 import { NotifyService } from './shared/notify.service';
 import { AvatarComponent } from './shared/ui/avatar.component';
@@ -51,6 +52,7 @@ export class AppComponent {
   readonly authActions = inject(AuthActions);
   readonly workspaceService = inject(WorkspaceService);
   readonly i18n = inject(I18nService);
+  readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly accounts = inject(AccountService);
