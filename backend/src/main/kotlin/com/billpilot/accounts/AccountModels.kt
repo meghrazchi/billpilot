@@ -1,5 +1,8 @@
 package com.billpilot.accounts
 
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -14,11 +17,11 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.Version
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class AccountType {
     BANK_ACCOUNT,
@@ -83,7 +86,11 @@ class Account(
     @Version
     @Column(nullable = false)
     var version: Long = 0
-)
+) : Audited {
+    override fun auditType() = AuditedType.ACCOUNT
+    override fun auditFields() = auditFields("name", "type", "currency", "openingBalance", "creditLimit", "isArchived")
+    override fun auditLabel(nameOf: (Any?) -> String?) = name
+}
 
 @Entity
 @Table(

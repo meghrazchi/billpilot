@@ -3,6 +3,7 @@ package com.billpilot.workspaces
 import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -64,4 +65,19 @@ class WorkspaceController(private val workspaceService: WorkspaceService) {
         @PathVariable membershipId: UUID,
         @Valid @RequestBody request: UpdateMemberRoleRequest
     ): WorkspaceMemberResponse = workspaceService.updateMemberRole(jwt, workspaceId, membershipId, request)
+
+    /** Removes someone, or lets the caller leave when it is their own membership. */
+    @DeleteMapping("/{workspaceId}/members/{membershipId}")
+    fun removeMember(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable workspaceId: UUID,
+        @PathVariable membershipId: UUID
+    ) = workspaceService.removeMember(jwt, workspaceId, membershipId)
+
+    @PostMapping("/{workspaceId}/members/{membershipId}/transfer-ownership")
+    fun transferOwnership(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable workspaceId: UUID,
+        @PathVariable membershipId: UUID
+    ): WorkspaceMemberResponse = workspaceService.transferOwnership(jwt, workspaceId, membershipId)
 }

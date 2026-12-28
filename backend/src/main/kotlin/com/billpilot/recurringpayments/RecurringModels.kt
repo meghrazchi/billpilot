@@ -1,5 +1,9 @@
 package com.billpilot.recurringpayments
 
+import com.billpilot.shared.audit.AuditField
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -13,11 +17,11 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class RecurringTargetType {
     TRANSACTION,
@@ -94,7 +98,16 @@ class RecurringRule(
 
     @Column(nullable = false)
     var updatedAt: Instant = Instant.now()
-)
+) : Audited {
+    override fun auditType() = AuditedType.RECURRING_RULE
+    override fun auditFields() = auditFields("name", "frequency", "endDate", "isPaused") +
+        AuditField("templateData", "amount") { template -> AMOUNT.find(template.toString())?.groupValues?.get(1)?.toBigDecimalOrNull() }
+    override fun auditLabel(nameOf: (Any?) -> String?) = name
+
+    private companion object {
+        val AMOUNT = Regex("\"amount\"\\s*:\\s*\"?([0-9.]+)")
+    }
+}
 
 @Entity
 @Table(

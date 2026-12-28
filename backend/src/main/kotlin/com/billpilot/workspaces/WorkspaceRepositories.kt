@@ -23,4 +23,12 @@ interface WorkspaceMembershipRepository : JpaRepository<WorkspaceMembership, UUI
 
 interface WorkspaceInvitationRepository : JpaRepository<WorkspaceInvitation, UUID> {
     fun findByWorkspaceIdOrderByCreatedAtDesc(workspaceId: UUID): List<WorkspaceInvitation>
+    fun findByWorkspaceIdAndEmailIgnoreCaseAndStatus(
+        workspaceId: UUID,
+        email: String,
+        status: InvitationStatus
+    ): List<WorkspaceInvitation>
+
+    @Query("select i.workspace.id from WorkspaceInvitation i where i.id = :id")
+    fun findWorkspaceIdById(id: UUID): UUID?
 }
