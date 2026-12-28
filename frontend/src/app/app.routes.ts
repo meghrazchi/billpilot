@@ -70,6 +70,11 @@ export const routes: Routes = [
     loadComponent: () => import('./workspaces/workspace-page.component').then((m) => m.WorkspacePageComponent)
   },
   {
+    path: 'workspaces/history',
+    canActivate: inWorkspace,
+    loadComponent: () => import('./workspaces/history-page.component').then((m) => m.HistoryPageComponent)
+  },
+  {
     path: 'invitations/:invitationId',
     canActivate: [authGuardFn],
     loadComponent: () => import('./workspaces/invitation-accept.component').then((m) => m.InvitationAcceptComponent)

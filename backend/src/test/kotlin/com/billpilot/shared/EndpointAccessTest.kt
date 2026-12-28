@@ -19,6 +19,8 @@ import java.util.UUID
 class EndpointAccessTest : IntegrationTest() {
     @Autowired lateinit var requestMappingHandlerMapping: RequestMappingHandlerMapping
 
+    private val adminOnly = setOf("/api/workspaces/{workspaceId}/history")
+
     private data class Endpoint(val method: HttpMethod, val path: String) {
         override fun toString() = "$method $path"
     }
@@ -58,7 +60,7 @@ class EndpointAccessTest : IntegrationTest() {
         } else {
             request(endpoint.method, path)
                 .param("month", if (endpoint.path.startsWith("/api/budgets")) "1" else "2026-01")
-                .param("year", "2026").param("type", "EXPENSE").param("report", "cash-flow")
+                .param("year", "2026").param("type", if ("history" in endpoint.path) "MEMBER" else "EXPENSE").param("report", "cash-flow")
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body(endpoint.path)))
         }
         return mockMvc.perform(builder.with(user.token()).header("X-Workspace-Id", workspaceId)).andReturn().response.status
@@ -81,7 +83,10 @@ class EndpointAccessTest : IntegrationTest() {
         val (reads, writes) = workspaceEndpoints().partition { it.method == HttpMethod.GET }
 
         assertThat(writes.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 403 }).isEmpty()
-        assertThat(reads.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 200 && it != 404 }).isEmpty()
+        val (adminReads, sharedReads) = reads.partition { it.path in adminOnly }
+        assertThat(sharedReads.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 200 && it != 404 }).isEmpty()
+        assertThat(adminReads).hasSameSizeAs(adminOnly)
+        assertThat(adminReads.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 403 }).isEmpty()
     }
 
     @Test

@@ -6,7 +6,9 @@ import { injectMutation, injectQuery, QueryClient } from '@tanstack/angular-quer
 import { lastValueFrom } from 'rxjs';
 import {
   AcceptInvitationResponse,
+  AuditedType,
   CreateWorkspaceRequest,
+  HistoryPage,
   InvitationPreview,
   InviteMemberRequest,
   UpdateMemberRoleRequest,
@@ -95,6 +97,36 @@ export class WorkspaceService {
     }
   }));
 
+  readonly removeMemberMutation = injectMutation(() => ({
+    mutationFn: (memberId: string) => {
+      const workspace = this.requireActiveWorkspace();
+      return lastValueFrom(this.http.delete<void>(`/api/workspaces/${workspace.id}/members/${memberId}`));
+    }
+  }));
+
+  readonly leaveWorkspaceMutation = injectMutation(() => ({
+    mutationFn: async (memberId: string) => {
+      const workspace = this.requireActiveWorkspace();
+      await lastValueFrom(this.http.delete<void>(`/api/workspaces/${workspace.id}/members/${memberId}`));
+      return workspace.id;
+    },
+    onSuccess: (left) => {
+      // Dropped here instead of waiting for the list to be loaded again, so the app moves on at once.
+      const rest = this.workspaces().filter((workspace) => workspace.id !== left);
+      this.queryClient.setQueryData<WorkspaceSummary[]>(['workspaces'], rest);
+      this.setActiveWorkspace(rest[0]?.id ?? null);
+    }
+  }));
+
+  readonly transferOwnershipMutation = injectMutation(() => ({
+    mutationFn: (memberId: string) => {
+      const workspace = this.requireActiveWorkspace();
+      return lastValueFrom(
+        this.http.post<WorkspaceMember>(`/api/workspaces/${workspace.id}/members/${memberId}/transfer-ownership`, {})
+      );
+    }
+  }));
+
   readonly revokeInvitationMutation = injectMutation(() => ({
     mutationFn: (invitationId: string) => {
       const workspace = this.requireActiveWorkspace();
@@ -131,6 +163,16 @@ export class WorkspaceService {
 
   setActiveWorkspace(workspaceId: string | null): void {
     this.activeWorkspaceId.set(workspaceId);
+  }
+
+  /** Someone may have removed this person or changed their role while the app was open. */
+  refreshAccess(): void {
+    void this.queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+  }
+
+  history(workspaceId: string, type: AuditedType | '', page: number, size: number): Promise<HistoryPage> {
+    const params = { ...(type ? { type } : {}), page, size };
+    return lastValueFrom(this.http.get<HistoryPage>(`/api/workspaces/${workspaceId}/history`, { params }));
   }
 
   /** Reads the cache itself: signals follow a moment later, too late right after creating a workspace. */

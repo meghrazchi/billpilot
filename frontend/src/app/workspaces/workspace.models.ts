@@ -62,3 +62,40 @@ export interface InviteMemberRequest {
 export interface UpdateMemberRoleRequest {
   role: WorkspaceRole;
 }
+
+export type AuditedType =
+  | 'ACCOUNT'
+  | 'BUDGET'
+  | 'CATEGORY'
+  | 'INVITATION'
+  | 'INVOICE'
+  | 'MEMBER'
+  | 'PAYMENT'
+  | 'RECURRING_RULE'
+  | 'TRANSACTION';
+
+export interface HistoryChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface HistoryEntry {
+  id: string;
+  occurredAt: string;
+  /** Made by the scheduler, not by a person. */
+  automatic: boolean;
+  actorEmail: string | null;
+  action: 'CREATED' | 'UPDATED' | 'DELETED';
+  entityType: AuditedType;
+  label: string;
+  changes: HistoryChange[];
+}
+
+export interface HistoryPage {
+  items: HistoryEntry[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+}

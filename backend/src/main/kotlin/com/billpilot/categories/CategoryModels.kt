@@ -1,5 +1,8 @@
 package com.billpilot.categories
 
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -13,10 +16,10 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class CategoryType {
     INCOME,
@@ -67,5 +70,12 @@ class Category(
     var createdAt: Instant = Instant.now(),
 
     @Column(nullable = false)
-    var updatedAt: Instant = Instant.now()
-)
+    var updatedAt: Instant = createdAt
+) : Audited {
+    override fun auditType() = AuditedType.CATEGORY
+    override fun auditFields() = auditFields("name", "description", "type", "isArchived")
+    override fun auditLabel(nameOf: (Any?) -> String?) = name
+
+    /** The starting set of a new workspace is nobody's decision. */
+    override fun isAudited() = !isDefault || updatedAt != createdAt
+}

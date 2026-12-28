@@ -45,6 +45,8 @@ Set these in `.env` first:
 - `OPENAI_API_KEY`, only for receipt extraction
 - `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, only for invitation emails
 
+If port 8080 or 5432 is already in use, set `SERVER_PORT` or `POSTGRES_PORT` to a free one. The frontend follows `SERVER_PORT` after a restart.
+
 Uploaded receipts are kept in the `uploads` Docker volume. `docker compose down -v` deletes that volume and the database.
 
 ### 3.2 Backend (run app directly)
@@ -73,7 +75,7 @@ Open:
 - `http://localhost:4200`
 
 Notes:
-- Frontend proxies `/api/*` to `http://localhost:8080` via `frontend/proxy.conf.json`.
+- The frontend forwards `/api/*` to the port set as `SERVER_PORT` in `backend/.env` (default 8080), see `frontend/proxy.conf.js`.
 - Auth0 frontend settings are in `frontend/src/app/auth/auth0.config.ts`.
 
 ### 3.4 Local validation checklist
@@ -191,7 +193,7 @@ location /api/ {
 ## 8) Troubleshooting
 
 ### Frontend cannot reach backend
-- Confirm backend is running on `http://localhost:8080`.
+- Confirm the backend answers on `/health` at the `SERVER_PORT` from `backend/.env` (default 8080).
 - Confirm frontend was started with `npm start` (proxy enabled).
 
 ### The backend stops at startup

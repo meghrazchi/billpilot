@@ -1,5 +1,8 @@
 package com.billpilot.workspaces
 
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -12,11 +15,11 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class WorkspaceRole {
     OWNER,
@@ -78,7 +81,11 @@ class WorkspaceMembership(
 
     @Column(nullable = false)
     var createdAt: Instant = Instant.now()
-)
+) : Audited {
+    override fun auditType() = AuditedType.MEMBER
+    override fun auditFields() = auditFields("role")
+    override fun auditLabel(nameOf: (Any?) -> String?) = email
+}
 
 @Entity
 @Table(
@@ -117,7 +124,11 @@ class WorkspaceInvitation(
 
     @Column(nullable = false)
     var expiresAt: Instant = createdAt.plus(VALIDITY)
-) {
+) : Audited {
+    override fun auditType() = AuditedType.INVITATION
+    override fun auditFields() = auditFields("role", "status")
+    override fun auditLabel(nameOf: (Any?) -> String?) = email
+
     fun isExpired(now: Instant = Instant.now()): Boolean = !now.isBefore(expiresAt)
 
     companion object {

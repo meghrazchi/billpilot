@@ -1,6 +1,9 @@
 package com.billpilot.budgets
 
 import com.billpilot.categories.Category
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -53,4 +56,8 @@ class Budget(
 
     @Column(nullable = false)
     var updatedAt: Instant = Instant.now()
-)
+) : Audited {
+    override fun auditType() = AuditedType.BUDGET
+    override fun auditFields() = auditFields("plannedAmount", "alertThresholdPercent")
+    override fun auditLabel(nameOf: (Any?) -> String?) = "${nameOf(category)} ${month.toString().padStart(2, '0')}/$year"
+}

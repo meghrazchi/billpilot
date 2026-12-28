@@ -36,6 +36,7 @@
     @if (workspaces.workspaceDetailQuery.data(); as workspace) {
     <app-page-header [heading]="workspace.name" [subheading]="'Your role: {role}' | t: { role: (roleLabels[workspace.role] | t) }">
       @if (workspaces.canManageMembers()) {
+        <a mat-button routerLink="/workspaces/history">{{ 'History' | t }}</a>
         <button mat-stroked-button type="button" (click)="invite()">{{ 'Invite someone' | t }}</button>
       }
     </app-page-header>
@@ -44,10 +45,10 @@
       <div class="card-head"><h2>{{ 'Members' | t }}</h2></div>
       <ul class="rows">
         @for (member of workspace.members; track member.id) {
-          <li class="row">
+          <li class="row member">
             <app-avatar [name]="emailOf(member)" />
             <div class="row-main">
-              <span class="row-title">{{ emailOf(member) }}</span>
+              <span class="row-title">{{ emailOf(member) }}{{ isMe(member) ? ' (' + ('you' | t) + ')' : '' }}</span>
               <span class="row-meta">{{ 'Since {date}' | t: { date: (member.createdAt | day) } }}</span>
             </div>
             @if (canChange(member)) {
@@ -60,6 +61,21 @@
               </mat-form-field>
             } @else {
               <span class="badge">{{ roleLabels[member.role] | t }}</span>
+            }
+            @if (isMe(member)) {
+              @if (canLeave()) {
+                <button mat-button type="button" (click)="leave(member, workspace.name)">{{ 'Leave' | t }}</button>
+              }
+            } @else if (canChange(member)) {
+              <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Actions for {name}' | t: { name: emailOf(member) }">
+                <mat-icon fontSet="material-icons-outlined">more_vert</mat-icon>
+              </button>
+              <mat-menu #menu="matMenu">
+                @if (workspaces.isOwner()) {
+                  <button mat-menu-item type="button" (click)="handOver(member)">{{ 'Hand over ownership' | t }}</button>
+                }
+                <button mat-menu-item type="button" (click)="remove(member)">{{ 'Remove' | t }}</button>
+              </mat-menu>
             }
           </li>
         }

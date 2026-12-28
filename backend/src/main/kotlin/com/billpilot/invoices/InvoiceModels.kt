@@ -1,6 +1,9 @@
 package com.billpilot.invoices
 
 import com.billpilot.recurringpayments.RecurringRule
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.transactions.Transaction
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.Column
@@ -16,12 +19,12 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.Version
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class InvoiceStatus {
     DRAFT,
@@ -122,7 +125,13 @@ class Invoice(
     @Version
     @Column(nullable = false)
     var version: Long = 0
-) {
+) : Audited {
+    override fun auditType() = AuditedType.INVOICE
+    override fun auditFields() = auditFields(
+        "customerName", "status", "totalAmount", "currency", "issueDate", "dueDate", "description", "notes"
+    )
+    override fun auditLabel(nameOf: (Any?) -> String?) = customerName
+
     fun statusOn(today: LocalDate): InvoiceStatus =
         if (status in InvoiceStatus.OPEN && dueDate.isBefore(today)) InvoiceStatus.OVERDUE else status
 }
@@ -172,7 +181,11 @@ class InvoicePayment(
 
     @Column(nullable = false)
     var createdAt: Instant = Instant.now()
-)
+) : Audited {
+    override fun auditType() = AuditedType.PAYMENT
+    override fun auditFields() = auditFields("amount", "paidAt", "reference")
+    override fun auditLabel(nameOf: (Any?) -> String?) = nameOf(invoice).orEmpty()
+}
 
 @Entity
 @Table(

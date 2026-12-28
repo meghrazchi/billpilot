@@ -102,6 +102,7 @@ class WorkspaceService(
 
     @Transactional
     fun revokeInvitation(jwt: Jwt, workspaceId: UUID, invitationId: UUID): WorkspaceInvitationResponse {
+        workspaceRepository.lockById(workspaceId)
         requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
         val invitation = invitationRepository.findById(invitationId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found") }
@@ -128,6 +129,8 @@ class WorkspaceService(
 
     @Transactional
     fun acceptInvitation(jwt: Jwt, invitationId: UUID): AcceptInvitationResponse {
+        // Locked before the invitation is read, so it cannot be withdrawn or used in the meantime.
+        invitationRepository.findWorkspaceIdById(invitationId)?.let { workspaceRepository.lockById(it) }
         val invitation = invitationRepository.findById(invitationId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found") }
         val email = jwt.verifiedEmail()
@@ -167,20 +170,62 @@ class WorkspaceService(
     fun updateMemberRole(jwt: Jwt, workspaceId: UUID, membershipId: UUID, request: UpdateMemberRoleRequest): WorkspaceMemberResponse {
         workspaceRepository.lockById(workspaceId)
         val actor = requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
-        val membership = membershipRepository.findById(membershipId)
-            .filter { it.workspace.id == workspaceId }
-            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found") }
+        val membership = requireMember(workspaceId, membershipId)
 
         if (membership.role == WorkspaceRole.OWNER || request.role == WorkspaceRole.OWNER) {
             requireOwner(actor)
         }
-        val removesOwner = membership.role == WorkspaceRole.OWNER && request.role != WorkspaceRole.OWNER
-        if (removesOwner && membershipRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceRole.OWNER) <= 1) {
-            throw ResponseStatusException(HttpStatus.CONFLICT, "A workspace must have at least one owner")
-        }
+        if (request.role != WorkspaceRole.OWNER) requireAnotherOwner(membership)
 
         membership.role = request.role
         return membership.toResponse()
+    }
+
+    @Transactional
+    fun removeMember(jwt: Jwt, workspaceId: UUID, membershipId: UUID) {
+        workspaceRepository.lockById(workspaceId)
+        val actor = requireMembership(jwt.subject, workspaceId)
+        val leaves = actor.id == membershipId
+        if (!leaves) requireAtLeast(jwt.subject, workspaceId, WorkspaceRole.ADMIN)
+        val membership = if (leaves) actor else requireMember(workspaceId, membershipId)
+        if (!leaves && membership.role == WorkspaceRole.OWNER) requireOwner(actor)
+        requireAnotherOwner(membership)
+
+        // Otherwise an invitation that is still open would let the person straight back in.
+        invitationRepository
+            .findByWorkspaceIdAndEmailIgnoreCaseAndStatus(workspaceId, membership.email, InvitationStatus.PENDING)
+            .forEach { it.status = InvitationStatus.REVOKED }
+        membershipRepository.delete(membership)
+    }
+
+    /** Makes another member the owner and the caller an admin, in one step. */
+    @Transactional
+    fun transferOwnership(jwt: Jwt, workspaceId: UUID, membershipId: UUID): WorkspaceMemberResponse {
+        workspaceRepository.lockById(workspaceId)
+        val actor = requireMembership(jwt.subject, workspaceId)
+        requireOwner(actor)
+        if (actor.id == membershipId) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose another member as the new owner")
+        }
+        val membership = requireMember(workspaceId, membershipId)
+        membership.role = WorkspaceRole.OWNER
+        actor.role = WorkspaceRole.ADMIN
+        return membership.toResponse()
+    }
+
+    private fun requireMember(workspaceId: UUID, membershipId: UUID): WorkspaceMembership =
+        membershipRepository.findById(membershipId)
+            .filter { it.workspace.id == workspaceId }
+            .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found") }
+
+    /** Call this before the given member stops being an owner. */
+    private fun requireAnotherOwner(membership: WorkspaceMembership) {
+        val workspaceId = membership.workspace.id ?: throw IllegalStateException("Workspace ID is missing")
+        if (membership.role == WorkspaceRole.OWNER &&
+            membershipRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceRole.OWNER) <= 1
+        ) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "A workspace must have at least one owner")
+        }
     }
 
     private fun requireOwner(actor: WorkspaceMembership) {

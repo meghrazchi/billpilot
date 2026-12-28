@@ -2,6 +2,9 @@ package com.billpilot.transactions
 
 import com.billpilot.accounts.Account
 import com.billpilot.categories.Category
+import com.billpilot.shared.audit.Audited
+import com.billpilot.shared.audit.AuditedType
+import com.billpilot.shared.audit.auditFields
 import com.billpilot.workspaces.Workspace
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
@@ -17,12 +20,12 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 enum class TransactionType {
     INCOME,
@@ -101,4 +104,10 @@ class Transaction(
     @CollectionTable(name = "transaction_tags", joinColumns = [JoinColumn(name = "transaction_id")])
     @Column(name = "tag", nullable = false, length = 64)
     var tags: MutableSet<String> = mutableSetOf()
-)
+) : Audited {
+    override fun auditType() = AuditedType.TRANSACTION
+    override fun auditFields() = auditFields(
+        "type", "amount", "currency", "date", "account", "destinationAccount", "category", "description", "notes"
+    )
+    override fun auditLabel(nameOf: (Any?) -> String?) = description ?: nameOf(category) ?: type.name
+}
