@@ -125,7 +125,7 @@ type Tab = 'overview' | 'spending' | 'cashflow' | 'invoices';
   `,
   styles: `
     .toolbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-    @media (max-width: 800px) { .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } button[mat-tab-link] { min-width: 0; padding: 0 12px; } }
+    @media (max-width: 800px) { .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } button[mat-tab-link] { min-width: 0; padding: 0 8px; letter-spacing: -0.01em; } }
     mat-tab-nav-panel { display: block; min-width: 0; }
   `
 })

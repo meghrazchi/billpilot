@@ -14,9 +14,9 @@ import { injectReport } from './report-queries';
   template: `
     @if (insights.data(); as data) {
       <div class="stats">
+        <div class="stat"><span>{{ 'Left over' | t }}</span><strong [class.bad]="data.overview.net < 0">{{ data.overview.net | money: currency() }}</strong></div>
         <div class="stat"><span>{{ 'Income' | t }}</span><strong>{{ data.overview.totalIncome | money: currency() }}</strong></div>
         <div class="stat"><span>{{ 'Spending' | t }}</span><strong>{{ data.overview.totalExpense | money: currency() }}</strong></div>
-        <div class="stat"><span>{{ 'Left over' | t }}</span><strong [class.bad]="data.overview.net < 0">{{ data.overview.net | money: currency() }}</strong></div>
         @if (data.overview.totalIncome > 0) {
           <div class="stat"><span>{{ 'Savings rate' | t }}</span><strong>{{ data.overview.savingsRatePercent | percentage }}</strong></div>
         }

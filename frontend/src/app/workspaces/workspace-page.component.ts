@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule, NgForm } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -10,27 +11,28 @@ import { I18nService } from '../i18n/i18n.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
 import { DialogsService } from '../shared/dialogs.service';
 import { DayPipe } from '../shared/format';
-import { roleDescriptions, roleLabels } from '../shared/labels';
+import { roleLabels } from '../shared/labels';
 import { NotifyService } from '../shared/notify.service';
+import { AvatarComponent } from '../shared/ui/avatar.component';
 import { PageHeaderComponent } from '../shared/ui/page-header.component';
 import { QueryStateComponent } from '../shared/ui/query-state.component';
+import { InviteDialogComponent } from './invite-dialog.component';
 import { WorkspaceInvitation, WorkspaceMember, WorkspaceRole } from './workspace.models';
 import { WorkspaceService } from './workspace.service';
 
 @Component({
   selector: 'app-workspace-page',
   imports: [
-    DayPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, NgTemplateOutlet, PageHeaderComponent,
-    QueryStateComponent, TranslatePipe
+    AvatarComponent, DayPipe, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, NgTemplateOutlet,
+    PageHeaderComponent, QueryStateComponent, TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace-page.component.html',
   styles: `
     .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .inline mat-form-field { flex: 1 1 180px; }
-    .role, .inline mat-form-field.role { flex: none; width: 160px; }
+    .role { flex: none; width: 150px; }
     .hint { margin: 4px 0 16px; }
-    .invite { padding: 16px 20px; border-bottom: 1px solid var(--line); }
   `
 })
 export class WorkspacePageComponent {
@@ -39,9 +41,10 @@ export class WorkspacePageComponent {
   private readonly notify = inject(NotifyService);
   private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
-  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly route = inject(ActivatedRoute);
+  private readonly query = this.route.snapshot.queryParamMap;
+  private readonly params = toSignal(this.route.queryParamMap);
   readonly roleLabels = roleLabels;
-  readonly roleDescriptions = roleDescriptions;
 
   readonly isNew = computed(
     () => this.workspaces.workspacesQuery.isSuccess() && this.workspaces.workspaces().length === 0
@@ -49,17 +52,16 @@ export class WorkspacePageComponent {
   readonly invitations = computed(() =>
     (this.workspaces.workspaceDetailQuery.data()?.invitations ?? []).filter((item) => item.status === 'PENDING')
   );
-  /** Only an owner can hand out the owner role. */
-  readonly grantable = computed<WorkspaceRole[]>(() =>
-    this.workspaces.isOwner() ? ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'] : ['ADMIN', 'MEMBER', 'VIEWER']
-  );
   readonly busy = signal(false);
+  /** The workspace menu links here with `?add=1`. */
+  readonly adding = signal(false);
   name = '';
   invitation = '';
-  email = '';
-  role: WorkspaceRole = 'MEMBER';
 
   constructor() {
+    effect(() => {
+      if (this.params()?.has('add')) this.adding.set(true);
+    });
     // Invitation emails that were sent earlier link to this page.
     const invitationId = this.query.get('invitation');
     if (invitationId) void this.router.navigate(['/invitations', invitationId], { replaceUrl: true });
@@ -92,12 +94,8 @@ export class WorkspacePageComponent {
     else this.notify.show('This is not an invitation link. Copy it from the email.');
   }
 
-  async invite(form: NgForm): Promise<void> {
-    const request = { email: this.email.trim(), role: this.role };
-    const done = await this.whileBusy(() =>
-      this.notify.run(() => this.workspaces.inviteMemberMutation.mutateAsync(request), 'Invitation sent')
-    );
-    if (done) form.resetForm({ role: 'MEMBER' });
+  async invite(): Promise<void> {
+    if (await this.dialogs.open(InviteDialogComponent)) this.notify.show('Invitation sent');
   }
 
   async changeRole(member: WorkspaceMember, role: WorkspaceRole, select: MatSelect): Promise<void> {

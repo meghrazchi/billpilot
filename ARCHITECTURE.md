@@ -103,7 +103,8 @@ Each feature has its own folder in `frontend/src/app`, and every page is loaded 
 
 These parts are shared by all pages:
 
-- **Design system:** colours, spacing and common classes live in `src/styles.scss`. Reusable pieces such as page headers, empty states and charts live in `shared/ui`.
+- **Design system:** colours, spacing and common classes live in `src/styles.scss`. Reusable pieces such as page headers, empty states and charts live in `shared/ui`. The interface is black on white. Colour is kept for money, categories, charts and warnings.
+- **Navigation:** `app.component` holds the top bar (a tab bar on phones), the tabs that group related pages (Planning, and the settings behind the avatar) and the one “Add transaction” button for the whole app.
 - **Server data:** TanStack Query loads and caches it. A successful change refreshes every query, so totals on other pages stay correct.
 - **Workspace header:** `workspaces/workspace.interceptor.ts` adds `X-Workspace-Id` to API requests.
 - **Forms:** dialogs extend `shared/form-dialog.ts`, which saves before closing. If the server refuses, the dialog stays open and keeps the input.

@@ -9,7 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
   host: { 'aria-hidden': 'true', '[style.--tile]': 'color() || "#5b6472"' },
   template: `<mat-icon fontSet="material-icons-outlined">{{ icon() }}</mat-icon>`,
   styles: `
-    :host { display: inline-grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+    :host { display: inline-grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%;
       background: color-mix(in srgb, var(--tile) 11%, white); color: var(--tile); }
   `
 })

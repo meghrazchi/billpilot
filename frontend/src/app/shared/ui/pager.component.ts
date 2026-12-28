@@ -22,7 +22,7 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
     }
   `,
   styles: `
-    footer { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
+    footer { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
   `
 })
 export class PagerComponent {

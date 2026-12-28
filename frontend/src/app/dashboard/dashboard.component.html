@@ -2,7 +2,6 @@
   <app-page-header [heading]="'Overview' | t" [subheading]="month | day: 'monthYear'">
     @if (workspace.canEdit() && accounts.activeAccounts().length) {
       <a mat-stroked-button routerLink="/transactions/intake">{{ 'Scan receipt' | t }}</a>
-      <button mat-flat-button type="button" (click)="add()">{{ 'Add transaction' | t }}</button>
     }
   </app-page-header>
 

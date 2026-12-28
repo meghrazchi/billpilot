@@ -73,5 +73,7 @@ npm run test:watch
 
 - Load it on demand in `app.routes.ts`, and use `OnPush` change detection.
 - Build it from the components in `src/app/shared/ui` and the classes in `src/styles.scss` before adding new styles.
+- Keep one filled button per view. “Add transaction” in the top bar is it, so actions in a page header are outlined.
+- Give a row's main link or button the class `row-title`, and the whole row becomes clickable.
 - Show loading, empty and error states with `app-query-state` and `app-empty-state`.
 - Write texts in English with the `t` pipe and add the German version to `src/app/i18n/de.ts`. A test fails if one is missing.

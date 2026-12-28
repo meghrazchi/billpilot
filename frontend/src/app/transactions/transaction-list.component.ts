@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -45,8 +46,8 @@ const noFilters = {
 @Component({
   selector: 'app-transaction-list',
   imports: [
-    DayPipe, EmptyStateComponent, FormsModule, IconTileComponent, MatButtonModule, MatCheckboxModule, MatFormFieldModule,
-    MatIconModule, MatInputModule, MatMenuModule, MatSelectModule, PageHeaderComponent, PagerComponent, QueryStateComponent,
+    DayPipe, EmptyStateComponent, FormsModule, IconTileComponent, MatButtonModule, MatButtonToggleModule, MatCheckboxModule,
+    MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatSelectModule, PageHeaderComponent, PagerComponent, QueryStateComponent,
     RouterLink, TransactionAmountComponent, TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,11 +84,13 @@ export class TransactionListComponent {
   readonly pageSize = pageSize;
   readonly emptySelection: ReadonlyMap<string, Transaction> = new Map();
   readonly selected = signal(this.emptySelection);
+  /** Checkboxes only appear while someone wants to change several entries. */
+  readonly selecting = signal(false);
 
   readonly filterCount = computed(
-    () => Object.values(this.filters()).filter((value) => value !== '' && value !== null).length
+    () => Object.entries(this.filters()).filter(([name, value]) => name !== 'type' && value !== '' && value !== null).length
   );
-  readonly isFiltered = computed(() => !!this.appliedSearch() || this.filterCount() > 0 || this.period() !== 'ALL');
+  readonly isFiltered = computed(() => !!this.appliedSearch() || !!this.filters().type || this.filterCount() > 0 || this.period() !== 'ALL');
 
   private readonly request = computed<TransactionFilters>(() => {
     const { type, ...rest } = this.filters();
@@ -187,6 +190,11 @@ export class TransactionListComponent {
     this.selected.set(this.emptySelection);
   }
 
+  toggleSelecting(): void {
+    this.selecting.set(!this.selecting());
+    this.selected.set(this.emptySelection);
+  }
+
   toggle(transaction: Transaction, checked: boolean): void {
     const selected = new Map(this.selected());
     if (checked) selected.set(transaction.id, transaction);
@@ -203,11 +211,8 @@ export class TransactionListComponent {
     return [this.categoryName(item), account, ...item.tags.map((tag) => `#${tag}`)].filter(Boolean).join(' · ');
   }
 
-  async edit(transaction?: Transaction): Promise<void> {
-    const data = { transaction, accountId: this.filters().accountId || undefined };
-    if (await this.dialogs.open(TransactionDialogComponent, data)) {
-      this.notify.show(transaction ? 'Transaction saved' : 'Transaction added');
-    }
+  async edit(transaction: Transaction): Promise<void> {
+    if (await this.dialogs.open(TransactionDialogComponent, { transaction })) this.notify.show('Transaction saved');
   }
 
   async remove(transaction: Transaction): Promise<void> {
@@ -236,7 +241,7 @@ export class TransactionListComponent {
       () => this.transactions.bulkDeleteMutation.mutateAsync({ transactionIds }),
       'Transactions deleted'
     );
-    if (done) this.selected.set(this.emptySelection);
+    if (done) this.toggleSelecting();
   }
 
   async moveSelected(categoryId: string): Promise<void> {
@@ -245,7 +250,7 @@ export class TransactionListComponent {
         this.transactions.bulkUpdateMutation.mutateAsync({ transactionIds: [...this.selected().keys()], categoryId }),
       'Category changed'
     );
-    if (done) this.selected.set(this.emptySelection);
+    if (done) this.toggleSelecting();
   }
 
   private categoryName(item: Transaction): string {

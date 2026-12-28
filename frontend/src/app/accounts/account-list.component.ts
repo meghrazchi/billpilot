@@ -33,7 +33,7 @@ import { TransferDialogComponent } from './transfer-dialog.component';
           @if (accounts.activeAccounts().length > 1) {
             <button mat-stroked-button type="button" (click)="transfer()">{{ 'Transfer' | t }}</button>
           }
-          <button mat-flat-button type="button" (click)="edit()">{{ 'Add account' | t }}</button>
+          <button mat-stroked-button type="button" (click)="edit()">{{ 'Add account' | t }}</button>
         }
       </app-page-header>
 
@@ -55,10 +55,13 @@ import { TransferDialogComponent } from './transfer-dialog.component';
           <ul class="rows">
             @for (account of accounts.activeAccounts(); track account.id) {
               <li class="row">
-                <app-icon-tile [icon]="icons[account.type]" color="#1d5fd1" />
+                <app-icon-tile [icon]="icons[account.type]" />
                 <div class="row-main">
                   <a class="row-title" [routerLink]="['/accounts', account.id]">{{ account.name }}</a>
-                  <span class="row-meta">{{ labels[account.type] | t }}</span>
+                  <span class="row-meta">
+                    {{ labels[account.type] | t }}
+                    @if (account.creditLimit) { · {{ '{amount} available' | t: { amount: (available(account) | money: account.currency) } }} }
+                  </span>
                 </div>
                 <span class="amount" [class.bad]="account.currentBalance < 0">
                   {{ account.currentBalance | money: account.currency }}
@@ -129,6 +132,11 @@ export class AccountListComponent {
   readonly labels = accountTypeLabels;
   readonly icons = accountTypeIcons;
   readonly showArchived = signal(false);
+
+  /** What can still be spent before the credit limit is reached. */
+  available(account: Account): number {
+    return Math.max(0, Number(account.creditLimit) + Number(account.currentBalance));
+  }
 
   async edit(account?: Account): Promise<void> {
     if (await this.dialogs.open(AccountFormDialogComponent, { account })) {

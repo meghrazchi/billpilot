@@ -31,7 +31,7 @@ import { readTemplate } from './recurring-template';
     <div class="page">
       <app-page-header [heading]="'Recurring' | t" [subheading]="'Rent, salary and subscriptions are added for you on their date.' | t">
         @if (workspace.canEdit() && rows().length) {
-          <button mat-flat-button type="button" (click)="edit()">{{ 'Add recurring entry' | t }}</button>
+          <button mat-stroked-button type="button" (click)="edit()">{{ 'Add recurring entry' | t }}</button>
         }
       </app-page-header>
 
