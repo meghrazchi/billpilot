@@ -25,12 +25,13 @@ import { TransferDialogComponent } from './transfer-dialog.component';
   template: `
     <div class="page">
       @if (accountQuery.data(); as account) {
+        <a class="back" routerLink="/accounts">← {{ 'Accounts' | t }}</a>
         <app-page-header [heading]="account.name" [subheading]="typeLabels[account.type] | t">
           <a mat-button routerLink="/transactions" [queryParams]="{ accountId: account.id }">{{ 'Show transactions' | t }}</a>
           @if (workspace.canEdit()) {
             <button mat-stroked-button type="button" (click)="edit()">{{ 'Edit' | t }}</button>
             @if (!account.isArchived) {
-              <button mat-flat-button type="button" (click)="transfer()">{{ 'Transfer' | t }}</button>
+              <button mat-stroked-button type="button" (click)="transfer()">{{ 'Transfer' | t }}</button>
             }
           }
         </app-page-header>

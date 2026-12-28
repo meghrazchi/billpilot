@@ -15,9 +15,11 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `,
   styles: `
     :host { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-    h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+    h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.25; overflow-wrap: anywhere; }
     .text { min-width: 0; }
     .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .actions:empty { display: none; }
+    @media (max-width: 800px) { h1 { font-size: 24px; } }
   `
 })
 export class PageHeaderComponent {

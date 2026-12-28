@@ -2,11 +2,16 @@
   <app-page-header [heading]="'Transactions' | t">
     @if (workspace.canEdit() && accounts.activeAccounts().length) {
       <a mat-stroked-button routerLink="/transactions/intake">{{ 'Scan receipt' | t }}</a>
-      <button mat-flat-button type="button" (click)="edit()">{{ 'Add transaction' | t }}</button>
     }
   </app-page-header>
 
   <div class="toolbar">
+    <mat-button-toggle-group hideSingleSelectionIndicator [attr.aria-label]="'Type' | t" [ngModel]="filters().type" (ngModelChange)="setFilter('type', $event)">
+      <mat-button-toggle value="">{{ 'All' | t }}</mat-button-toggle>
+      @for (type of types; track type) {
+        <mat-button-toggle [value]="type">{{ typeLabels[type] | t }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
     <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
       <mat-icon matPrefix fontSet="material-icons-outlined">search</mat-icon>
       <input
@@ -29,10 +34,13 @@
       <mat-icon fontSet="material-icons-outlined">tune</mat-icon>
       {{ 'Filters' | t }}{{ filterCount() ? ' (' + filterCount() + ')' : '' }}
     </button>
+    @if (workspace.canEdit() && query.data()?.items?.length) {
+      <button mat-button type="button" [attr.aria-pressed]="selecting()" (click)="toggleSelecting()">{{ (selecting() ? 'Done' : 'Select') | t }}</button>
+    }
   </div>
 
   @if (period() === 'CUSTOM' || showFilters()) {
-    <section class="card filters">
+    <section class="filters">
       @if (period() === 'CUSTOM') {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'From' | t }}</mat-label>
@@ -44,15 +52,6 @@
         </mat-form-field>
       }
       @if (showFilters()) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ 'Type' | t }}</mat-label>
-          <mat-select [ngModel]="filters().type" (ngModelChange)="setFilter('type', $event)">
-            <mat-option value="">{{ 'All' | t }}</mat-option>
-            @for (type of types; track type) {
-              <mat-option [value]="type">{{ typeLabels[type] | t }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'Account' | t }}</mat-label>
           <mat-select [ngModel]="filters().accountId" (ngModelChange)="setFilter('accountId', $event)">
@@ -95,7 +94,7 @@
         <button mat-button type="button" [matMenuTriggerFor]="categoryMenu">{{ 'Change category' | t }}</button>
       }
       <button mat-button type="button" (click)="removeSelected()">{{ 'Delete' | t }}</button>
-      <button mat-button type="button" (click)="selected.set(emptySelection)">{{ 'Cancel' | t }}</button>
+      <button mat-button type="button" (click)="toggleSelecting()">{{ 'Cancel' | t }}</button>
     </div>
   }
   <mat-menu #categoryMenu="matMenu">
@@ -113,7 +112,7 @@
         <ul class="rows">
           @for (item of group.items; track item.id) {
             <li class="row">
-              @if (workspace.canEdit()) {
+              @if (selecting()) {
                 <mat-checkbox
                   [checked]="selected().has(item.id)"
                   (change)="toggle(item, $event.checked)"

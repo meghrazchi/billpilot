@@ -13,6 +13,7 @@ import {
   WorkspaceDetail,
   WorkspaceInvitation,
   WorkspaceMember,
+  WorkspaceRole,
   WorkspaceSummary
 } from './workspace.models';
 
@@ -55,6 +56,10 @@ export class WorkspaceService {
   readonly role = computed(() => this.activeWorkspace()?.role ?? null);
   readonly isOwner = computed(() => this.role() === 'OWNER');
   readonly canManageMembers = computed(() => this.isOwner() || this.role() === 'ADMIN');
+  /** Only an owner can hand out the owner role. */
+  readonly grantableRoles = computed<WorkspaceRole[]>(() =>
+    this.isOwner() ? ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'] : ['ADMIN', 'MEMBER', 'VIEWER']
+  );
   /** Viewers only read. The API enforces this; the interface just hides what would fail. */
   readonly canEdit = computed(() => this.role() !== null && this.role() !== 'VIEWER');
 

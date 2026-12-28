@@ -46,7 +46,7 @@ const views: View[] = [
     <div class="page">
       <app-page-header [heading]="'Invoices' | t">
         @if (workspace.canEdit()) {
-          <button mat-flat-button type="button" (click)="add()">{{ 'New invoice' | t }}</button>
+          <button mat-stroked-button type="button" (click)="add()">{{ 'New invoice' | t }}</button>
         }
       </app-page-header>
 
@@ -120,9 +120,9 @@ const views: View[] = [
   `,
   styles: `
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-    .toolbar .toggle { margin: 0; background: var(--surface); }
+    
     .search { flex: 1 1 220px; }
-    @media (max-width: 800px) { .toolbar .toggle { flex: 1 1 100%; } }
+    @media (max-width: 800px) { .search { flex-basis: 100%; } }
   `
 })
 export class InvoiceListComponent {

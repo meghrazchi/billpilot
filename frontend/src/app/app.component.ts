@@ -3,27 +3,44 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSidenavModule } from '@angular/material/sidenav';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from '@auth0/auth0-angular';
-import { map } from 'rxjs';
+import { filter, map } from 'rxjs';
+import { AccountService } from './accounts/account.service';
 import { AuthActions } from './auth/auth.actions';
 import { AppLanguage, I18nService } from './i18n/i18n.service';
 import { TranslatePipe } from './i18n/translate.pipe';
+import { DialogsService } from './shared/dialogs.service';
+import { NotifyService } from './shared/notify.service';
+import { AvatarComponent } from './shared/ui/avatar.component';
 import { WorkspaceService } from './workspaces/workspace.service';
 
 interface NavItem {
   path: string;
   icon: string;
   label: string;
+  /** Other pages that belong to the same entry. */
+  also?: string[];
 }
+
+const planning: NavItem[] = [
+  { path: '/budgets', icon: 'donut_large', label: 'Budgets' },
+  { path: '/recurring', icon: 'autorenew', label: 'Recurring' }
+];
+const settings: NavItem[] = [
+  { path: '/workspaces', icon: 'group', label: 'Workspace' },
+  { path: '/categories', icon: 'sell', label: 'Categories' },
+  { path: '/profile', icon: 'person', label: 'Profile' }
+];
 
 @Component({
   selector: 'app-root',
   imports: [
-    MatButtonModule, MatIconModule, MatMenuModule, MatSidenavModule, NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, TranslatePipe
+    AvatarComponent, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, NgTemplateOutlet, RouterLink, RouterOutlet,
+    TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.component.html',
@@ -36,6 +53,9 @@ export class AppComponent {
   readonly i18n = inject(I18nService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly accounts = inject(AccountService);
+  private readonly dialogs = inject(DialogsService);
+  private readonly notify = inject(NotifyService);
 
   readonly isAuthenticated = toSignal(this.auth.isAuthenticated$, { initialValue: false });
   private readonly user = toSignal(this.auth.user$);
@@ -47,29 +67,48 @@ export class AppComponent {
     inject(BreakpointObserver).observe('(max-width: 960px)').pipe(map((state) => state.matches)),
     { initialValue: false }
   );
-  readonly menuOpen = signal(false);
 
   readonly mainItems: NavItem[] = [
     { path: '/dashboard', icon: 'space_dashboard', label: 'Overview' },
     { path: '/transactions', icon: 'receipt_long', label: 'Transactions' },
-    { path: '/invoices', icon: 'request_quote', label: 'Invoices' },
     { path: '/accounts', icon: 'account_balance', label: 'Accounts' },
-    { path: '/budgets', icon: 'donut_large', label: 'Budgets' },
-    { path: '/recurring', icon: 'autorenew', label: 'Recurring' },
+    { path: '/invoices', icon: 'request_quote', label: 'Invoices' },
+    { path: '/budgets', icon: 'donut_large', label: 'Planning', also: ['/recurring'] },
     { path: '/reports', icon: 'bar_chart', label: 'Reports' }
   ];
-  readonly setupItems: NavItem[] = [
-    { path: '/categories', icon: 'sell', label: 'Categories' },
-    { path: '/workspaces', icon: 'group', label: 'Workspace' }
-  ];
+  /** Phones show the first three and an "add" button; the rest is behind "More". */
+  readonly phoneItems = this.mainItems.slice(0, 3);
+  readonly moreItems = this.mainItems.slice(3);
+
+  private readonly path = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects.split(/[?#]/)[0])
+    ),
+    { initialValue: '' }
+  );
+  /** Pages that belong together are one tab apart. */
+  readonly tabs = computed(() => [planning, settings].find((items) => items.some((item) => this.isActive(item))));
+  readonly moreActive = computed(() => this.moreItems.some((item) => this.isActive(item)));
+  readonly canAdd = computed(() => this.workspaceService.canEdit() && this.accounts.activeAccounts().length > 0);
   readonly languages: { code: AppLanguage; name: string }[] = [
     { code: 'en', name: 'English' },
     { code: 'de', name: 'Deutsch' }
   ];
 
+  isActive(item: NavItem): boolean {
+    return [item.path, ...(item.also ?? [])].some((path) => this.path() === path || this.path().startsWith(`${path}/`));
+  }
+
+  async add(): Promise<void> {
+    // Loaded on demand, because the start page does not need it.
+    const { TransactionDialogComponent } = await import('./transactions/transaction-dialog.component');
+    const accountId = /^\/accounts\/([^/]+)/.exec(this.path())?.[1];
+    if (await this.dialogs.open(TransactionDialogComponent, { accountId })) this.notify.show('Transaction added');
+  }
+
   switchWorkspace(id: string): void {
     this.workspaceService.setActiveWorkspace(id);
-    this.menuOpen.set(false);
     // The open page may show a record of the previous workspace.
     void this.router.navigateByUrl('/dashboard');
   }

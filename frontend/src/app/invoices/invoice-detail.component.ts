@@ -29,7 +29,7 @@ import { PaymentDialogComponent } from './payment-dialog.component';
   template: `
     <div class="page">
       <div class="top">
-        <a routerLink="/invoices">← {{ 'Invoices' | t }}</a>
+        <a class="back" routerLink="/invoices">← {{ 'Invoices' | t }}</a>
         @if (invoice(); as invoice) {
           <app-invoice-status [status]="invoice.status" />
         }
@@ -122,7 +122,8 @@ import { PaymentDialogComponent } from './payment-dialog.component';
     </div>
   `,
   styles: `
-    .top { display: flex; align-items: center; gap: 12px; margin-bottom: -12px; font-size: 14px; }
+    .top { display: flex; align-items: center; gap: 12px; margin-bottom: -28px; font-size: 14px; }
+    .top .back { margin: 0; }
     .notes { white-space: pre-line; overflow-wrap: anywhere; }
   `
 })

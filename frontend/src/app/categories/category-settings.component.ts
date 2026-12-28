@@ -26,7 +26,7 @@ import { CategoryService } from './category.service';
     <div class="page">
       <app-page-header [heading]="'Categories' | t" [subheading]="'Group your income and spending to see where money goes.' | t">
         @if (workspace.canEdit()) {
-          <button mat-flat-button type="button" (click)="edit()">{{ 'Add category' | t }}</button>
+          <button mat-stroked-button type="button" (click)="edit()">{{ 'Add category' | t }}</button>
         }
       </app-page-header>
 

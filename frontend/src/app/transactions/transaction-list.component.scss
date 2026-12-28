@@ -6,11 +6,11 @@
 }
 
 .search {
-  flex: 1 1 220px;
+  flex: 1 1 200px;
 }
 
 .period {
-  width: 170px;
+  width: 160px;
 }
 
 .filters {
@@ -18,40 +18,59 @@
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   align-items: center;
   gap: 12px;
+  margin-top: -20px;
 }
 
 .selection {
   position: sticky;
-  z-index: 1;
-  top: 8px;
+  z-index: 2;
+  top: 68px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 6px 16px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-}
+  padding: 6px 8px 6px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
 
-.selection strong {
-  margin-right: auto;
-  font-weight: 600;
+  strong {
+    margin-right: auto;
+    font-weight: 500;
+  }
+
+  button {
+    --mdc-text-button-label-text-color: #fff;
+    --mat-text-button-state-layer-color: #fff;
+  }
 }
 
 .month {
-  padding: 8px 20px;
-  border-block: 1px solid var(--line);
-  background: var(--canvas);
+  padding: 28px 0 8px;
+  border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
 }
 
 .month:first-child {
-  border-top: 0;
+  padding-top: 0;
+}
+
+mat-checkbox {
+  margin: 0 -8px 0 -10px;
 }
 
 @media (max-width: 800px) {
+  .toolbar > mat-button-toggle-group {
+    width: 100%;
+  }
+
+  .toolbar mat-button-toggle {
+    flex: 1;
+    text-align: center;
+  }
+
   .search {
     flex-basis: 100%;
   }
@@ -61,17 +80,7 @@
     width: auto;
   }
 
-  .row {
-    gap: 6px;
-    padding-inline: 8px;
-  }
-
-  .row app-icon-tile,
-  .row .attachment {
+  .attachment {
     display: none;
-  }
-
-  .month {
-    padding-inline: 16px;
   }
 }

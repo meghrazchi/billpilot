@@ -1,3 +1,5 @@
+<img src="frontend/public/brand/billpilot-logo.png" alt="" width="72" height="72">
+
 # BillPilot
 
 BillPilot is a workspace-based finance app for small teams. It keeps accounts, transactions, budgets, recurring payments, receipts, invoices and reports in one place, with every record scoped to a workspace.
@@ -112,7 +114,7 @@ billpilot/
 │       └── resources/db/migration/  Flyway migrations
 ├── frontend/           Angular app
 │   └── src/app/        One folder per feature, plus shared/
-├── designs/            UI design references
+├── designs/            Early design drafts, no longer followed
 └── docs/               Roadmap and images
 ```
 

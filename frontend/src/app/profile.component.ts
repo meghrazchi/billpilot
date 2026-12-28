@@ -50,7 +50,7 @@ import { PageHeaderComponent } from './shared/ui/page-header.component';
       <div><button mat-stroked-button type="button" (click)="actions.logout()">{{ 'Log out' | t }}</button></div>
     </div>
   `,
-  styles: `.page { max-width: 640px; }`
+  styles: `.page > * { max-width: 600px; }`
 })
 export class ProfileComponent {
   private readonly http = inject(HttpClient);

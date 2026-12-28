@@ -1,35 +1,7 @@
-<ng-template #nav>
-  <a class="brand" routerLink="/dashboard" (click)="menuOpen.set(false)">
-    <img src="/brand/billpilot-mark.svg" alt="" width="26" height="26" />
-    {{ appName }}
-  </a>
-
-  @if (workspaceService.activeWorkspace(); as active) {
-    <button class="switcher" type="button" [matMenuTriggerFor]="workspaceMenu" [attr.aria-label]="'Switch workspace' | t">
-      <span class="truncate">{{ active.name }}</span>
-      <mat-icon fontSet="material-icons-outlined">unfold_more</mat-icon>
-    </button>
-  }
-
-  @if (workspaceService.activeWorkspace()) {
-    <nav [attr.aria-label]="'Main navigation' | t">
-      @for (item of mainItems; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
-          <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
-        </a>
-      }
-      <hr />
-      @for (item of setupItems; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
-          <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
-        </a>
-      }
-    </nav>
-  }
-
-  <button class="user" type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu' | t">
-    <mat-icon fontSet="material-icons-outlined">account_circle</mat-icon>
-    <span class="truncate">{{ displayName() }}</span>
+<ng-template #workspaceSwitcher let-active>
+  <button class="switcher" type="button" [matMenuTriggerFor]="workspaceMenu" [attr.aria-label]="('Switch workspace' | t) + ': ' + active.name">
+    <span class="truncate">{{ active.name }}</span>
+    <mat-icon fontSet="material-icons-outlined">expand_more</mat-icon>
   </button>
 </ng-template>
 
@@ -40,6 +12,10 @@
       {{ workspace.name }}
     </button>
   }
+  <mat-divider />
+  <a mat-menu-item routerLink="/workspaces" [queryParams]="{ add: 1 }">
+    <mat-icon fontSet="material-icons-outlined">add</mat-icon>{{ 'Create or join a workspace' | t }}
+  </a>
 </mat-menu>
 
 <mat-menu #languageMenu="matMenu">
@@ -51,48 +27,88 @@
   }
 </mat-menu>
 
-<mat-menu #userMenu="matMenu">
-  <a mat-menu-item routerLink="/profile" (click)="menuOpen.set(false)">
-    <mat-icon fontSet="material-icons-outlined">person</mat-icon>{{ 'Profile' | t }}
-  </a>
-  <button mat-menu-item type="button" [matMenuTriggerFor]="languageMenu">
-    <mat-icon fontSet="material-icons-outlined">language</mat-icon>{{ 'Language' | t }}
-  </button>
+<mat-menu #userMenu="matMenu" xPosition="before">
+  <p class="who">{{ displayName() }}</p>
+  @if (workspaceService.activeWorkspace()) {
+    <a mat-menu-item routerLink="/workspaces"><mat-icon fontSet="material-icons-outlined">group</mat-icon>{{ 'Workspace' | t }}</a>
+    <a mat-menu-item routerLink="/categories"><mat-icon fontSet="material-icons-outlined">sell</mat-icon>{{ 'Categories' | t }}</a>
+  }
+  <a mat-menu-item routerLink="/profile"><mat-icon fontSet="material-icons-outlined">person</mat-icon>{{ 'Profile' | t }}</a>
+  <mat-divider />
   <button mat-menu-item type="button" (click)="authActions.logout()">
     <mat-icon fontSet="material-icons-outlined">logout</mat-icon>{{ 'Log out' | t }}
   </button>
 </mat-menu>
 
+<mat-menu #moreMenu="matMenu" yPosition="above">
+  @for (item of moreItems; track item.path) {
+    <a mat-menu-item [routerLink]="item.path"><mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}</a>
+  }
+</mat-menu>
+
 @if (isAuthenticated()) {
-  <mat-sidenav-container class="shell">
-    <mat-sidenav
-      [mode]="compact() ? 'over' : 'side'"
-      [opened]="!compact() || menuOpen()"
-      (closedStart)="menuOpen.set(false)"
-      [disableClose]="!compact()"
-    >
-      <ng-container [ngTemplateOutlet]="nav" />
-    </mat-sidenav>
-    <mat-sidenav-content>
-      @if (compact()) {
-        <header class="topbar">
-          <button mat-icon-button type="button" (click)="menuOpen.set(true)" [attr.aria-label]="'Open menu' | t">
-            <mat-icon fontSet="material-icons-outlined">menu</mat-icon>
-          </button>
-          <strong>{{ appName }}</strong>
-        </header>
+  <header class="bar">
+    <div class="inner">
+      <a class="mark" routerLink="/dashboard" [attr.aria-label]="appName">
+        <img src="/brand/billpilot-mark.png" alt="" width="32" height="32" />
+      </a>
+      @if (workspaceService.activeWorkspace(); as active) {
+        <ng-container [ngTemplateOutlet]="workspaceSwitcher" [ngTemplateOutletContext]="{ $implicit: active }" />
+        @if (!compact()) {
+          <nav class="main" [attr.aria-label]="'Main navigation' | t">
+            @for (item of mainItems; track item.path) {
+              <a [routerLink]="item.path" [class.active]="isActive(item)" [attr.aria-current]="isActive(item) ? 'page' : null">{{ item.label | t }}</a>
+            }
+          </nav>
+          @if (canAdd()) {
+            <button mat-flat-button class="add" type="button" [attr.aria-label]="'Add transaction' | t" (click)="add()">
+              <mat-icon fontSet="material-icons-outlined">add</mat-icon><span>{{ 'Add transaction' | t }}</span>
+            </button>
+          }
+        }
       }
-      <main><router-outlet /></main>
-    </mat-sidenav-content>
-  </mat-sidenav-container>
+      <button class="user" type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu' | t">
+        <app-avatar [name]="displayName()" />
+      </button>
+    </div>
+  </header>
+
+  @if (workspaceService.activeWorkspace() && tabs(); as items) {
+    <nav class="tabs" [attr.aria-label]="'Section' | t">
+      @for (item of items; track item.path) {
+        <a [routerLink]="item.path" [class.active]="isActive(item)" [attr.aria-current]="isActive(item) ? 'page' : null">{{ item.label | t }}</a>
+      }
+    </nav>
+  }
+  <main [class.with-bottom]="compact()"><router-outlet /></main>
+
+  @if (compact() && workspaceService.activeWorkspace()) {
+    <nav class="bottom" [attr.aria-label]="'Main navigation' | t">
+      @for (item of phoneItems; track item.path; let last = $last) {
+        @if (last && canAdd()) {
+          <button class="plus" type="button" [attr.aria-label]="'Add transaction' | t" (click)="add()">
+            <mat-icon fontSet="material-icons-outlined">add</mat-icon>
+          </button>
+        }
+        <a [routerLink]="item.path" [class.active]="isActive(item)" [attr.aria-current]="isActive(item) ? 'page' : null">
+          <mat-icon fontSet="material-icons-outlined">{{ item.icon }}</mat-icon>{{ item.label | t }}
+        </a>
+      }
+      <button type="button" [class.active]="moreActive()" [matMenuTriggerFor]="moreMenu">
+        <mat-icon fontSet="material-icons-outlined">more_horiz</mat-icon>{{ 'More' | t }}
+      </button>
+    </nav>
+  }
 } @else {
-  <header class="public">
-    <a class="brand" routerLink="/">
-      <img src="/brand/billpilot-mark.svg" alt="" width="26" height="26" />
-      {{ appName }}
-    </a>
-    <button mat-button type="button" [matMenuTriggerFor]="languageMenu">{{ 'Language' | t }}</button>
-    <button mat-stroked-button type="button" (click)="authActions.login()">{{ 'Log in' | t }}</button>
+  <header class="bar">
+    <div class="inner">
+      <a class="brand" routerLink="/">
+        <img src="/brand/billpilot-mark.png" alt="" width="32" height="32" />
+        {{ appName }}
+      </a>
+      <button mat-button type="button" [matMenuTriggerFor]="languageMenu">{{ 'Language' | t }}</button>
+      <button mat-stroked-button type="button" (click)="authActions.login()">{{ 'Log in' | t }}</button>
+    </div>
   </header>
   <main><router-outlet /></main>
 }

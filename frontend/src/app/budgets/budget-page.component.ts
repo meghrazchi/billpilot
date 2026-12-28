@@ -41,7 +41,7 @@ import { BudgetService } from './budget.service';
           </button>
         </div>
         @if (workspace.canEdit() && query.data()?.budgets?.length && available().length) {
-          <button mat-flat-button type="button" (click)="edit()">{{ 'Add budget' | t }}</button>
+          <button mat-stroked-button type="button" (click)="edit()">{{ 'Add budget' | t }}</button>
         }
       </app-page-header>
 
@@ -49,16 +49,16 @@ import { BudgetService } from './budget.service';
         @if (summary.budgets.length) {
           <div class="stats">
             <div class="stat">
+              <span>{{ (summary.remainingAmount < 0 ? 'Over budget' : 'Left') | t }}</span>
+              <strong [class.bad]="summary.remainingAmount < 0">{{ abs(summary.remainingAmount) | money: currency() }}</strong>
+            </div>
+            <div class="stat">
               <span>{{ 'Planned' | t }}</span>
               <strong>{{ summary.plannedAmount | money: currency() }}</strong>
             </div>
             <div class="stat">
               <span>{{ 'Spent' | t }}</span>
               <strong>{{ summary.spentAmount | money: currency() }}</strong>
-            </div>
-            <div class="stat">
-              <span>{{ (summary.remainingAmount < 0 ? 'Over budget' : 'Left') | t }}</span>
-              <strong [class.bad]="summary.remainingAmount < 0">{{ abs(summary.remainingAmount) | money: currency() }}</strong>
             </div>
           </div>
         }

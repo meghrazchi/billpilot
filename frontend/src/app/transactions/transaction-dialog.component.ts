@@ -6,6 +6,7 @@ import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { AccountService } from '../accounts/account.service';
 import { CategoryService } from '../categories/category.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
@@ -30,7 +31,7 @@ export interface TransactionDialogData {
   selector: 'app-transaction-dialog',
   imports: [
     DialogActionsComponent, FormsModule, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, TranslatePipe
+    MatInputModule, MatSelectModule, RouterLink, TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -121,6 +122,9 @@ export interface TransactionDialogData {
           } @else {
             <div>
               <button mat-button type="button" (click)="showMore.set(true)">{{ 'Add notes, tags or a receipt' | t }}</button>
+              @if (!transaction) {
+                <a mat-button routerLink="/transactions/intake" mat-dialog-close>{{ 'Scan a receipt instead' | t }}</a>
+              }
             </div>
           }
         </div>

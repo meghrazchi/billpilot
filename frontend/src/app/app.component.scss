@@ -1,26 +1,38 @@
-.shell {
-  height: 100dvh;
-  background: var(--canvas);
+.bar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 
-mat-sidenav {
-  width: 236px;
-  border-right: 1px solid var(--line);
-  border-radius: 0;
-}
-
-:host ::ng-deep .mat-drawer-inner-container {
+.inner {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 20px 12px 12px;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--width);
+  height: 60px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.mark img,
+.brand img {
+  display: block;
+  border-radius: 8px;
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 0 10px;
+  margin-right: auto;
   color: var(--ink);
   font-size: 17px;
   font-weight: 600;
@@ -30,84 +42,152 @@ mat-sidenav {
 
 .switcher,
 .user,
-nav a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 0 10px;
+.bottom button {
   border: 0;
-  border-radius: 8px;
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
-  text-align: left;
-  text-decoration: none;
   cursor: pointer;
 }
 
 .switcher {
-  justify-content: space-between;
-  border: 1px solid var(--line);
-  font-weight: 500;
-}
-
-.switcher:hover,
-.user:hover,
-nav a:hover {
-  background: var(--hover);
-}
-
-nav {
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: 2px;
+  min-width: 0;
+  max-width: 190px;
+  height: 40px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  font-weight: 600;
 }
 
-nav a {
+.switcher:hover {
+  background: var(--soft);
+}
+
+.main {
+  display: flex;
+  gap: 2px;
+  margin-inline: auto;
+}
+
+.main a,
+.tabs a {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
   color: var(--muted);
+  font-size: 14px;
   font-weight: 500;
+  text-decoration: none;
 }
 
-nav a.active {
-  background: var(--accent-soft);
-  color: #17489c;
+.main a:hover,
+.tabs a:hover {
+  color: var(--ink);
 }
 
-nav hr {
-  width: calc(100% - 20px);
-  margin: 10px;
-  border: 0;
-  border-top: 1px solid var(--line);
+.main a.active,
+.tabs a.active {
+  background: var(--soft);
+  color: var(--ink);
 }
 
 .user {
-  margin-top: auto;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -4px 0 auto;
+  padding: 0;
+  border-radius: 50%;
 }
 
-.topbar,
-.public {
+.main ~ .user {
+  margin-left: 0;
+}
+
+.who {
+  max-width: 260px;
+  padding: 8px 16px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.tabs {
   display: flex;
+  gap: 2px;
+  max-width: var(--width);
+  margin: 0 auto;
+  padding: 24px calc(var(--gutter) - 12px) 0;
+}
+
+.with-bottom {
+  display: block;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.bottom {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: center;
-  gap: 8px;
-  height: 56px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
   background: var(--surface);
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+.bottom a,
+.bottom button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.public {
-  padding: 0 24px;
+.bottom .active {
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.public .brand {
-  margin-right: auto;
+.bottom .plus {
+  place-items: center;
+  justify-self: center;
+  width: 48px;
   padding: 0;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* Between tablet and desktop the button keeps only its icon. */
+@media (max-width: 1160px) {
+  .add {
+    min-width: 0;
+    padding: 0 10px;
+
+    span {
+      display: none;
+    }
+
+    mat-icon {
+      margin: 0;
+    }
+  }
 }
