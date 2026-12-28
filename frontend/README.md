@@ -37,7 +37,7 @@ Open:
 - `http://localhost:4200`
 
 Proxy:
-- `/api/*` -> `http://localhost:8080` (`proxy.conf.json`)
+- `/api/*` -> the `SERVER_PORT` in `backend/.env`, default 8080 (`proxy.conf.js`)
 
 ## Auth0 configuration
 
