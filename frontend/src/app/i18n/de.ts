@@ -514,6 +514,42 @@ export const german: Record<string, string> = {
   Limit: 'Limit',
   Reference: 'Referenz',
 
+  // Notifications
+  Notifications: 'Benachrichtigungen',
+  'Notifications, {count} new': 'Benachrichtigungen, {count} neu',
+  Settings: 'Einstellungen',
+  New: 'Neu',
+  'Mark all as read': 'Alle als gelesen markieren',
+  'All marked as read': 'Alle als gelesen markiert',
+  'Nothing new': 'Nichts Neues',
+  'You will hear about budget limits, overdue invoices, upcoming bills and failed bookings here.':
+    'Hier erfahren Sie von Budgetgrenzen, überfälligen Rechnungen, anstehenden Zahlungen und fehlgeschlagenen Buchungen.',
+  '{name} is over budget': '{name}: Budget überschritten',
+  '{name} is close to its limit': '{name}: Budget fast ausgeschöpft',
+  '{percent} of the budget used': '{percent} des Budgets verbraucht',
+  'Invoice for {name} is overdue': 'Rechnung an {name} ist überfällig',
+  '{amount} was due on {date}': '{amount}, fällig am {date}',
+  '{name} is coming up': '{name} steht an',
+  '{amount} on {date}': '{amount} am {date}',
+  '{name} could not be booked': '{name} konnte nicht gebucht werden',
+  'In the app': 'In der App',
+  Saved: 'Gespeichert',
+  'Budget limits': 'Budgetgrenzen',
+  'Overdue invoices': 'Überfällige Rechnungen',
+  'Upcoming bills': 'Anstehende Zahlungen',
+  'Failed bookings': 'Fehlgeschlagene Buchungen',
+  'When a budget reaches its warning level or its limit': 'Wenn ein Budget die Warnschwelle oder das Limit erreicht',
+  'When an invoice is not paid by its due date': 'Wenn eine Rechnung bis zur Fälligkeit nicht bezahlt ist',
+  'Three days before a recurring expense': 'Drei Tage vor einer wiederkehrenden Ausgabe',
+  'When a recurring entry could not be booked': 'Wenn ein wiederkehrender Eintrag nicht gebucht werden konnte',
+  'Email is not set up on this server.': 'Auf diesem Server ist kein E-Mail-Versand eingerichtet.',
+  'To receive emails, verify your email address and sign in again.':
+    'Um E-Mails zu erhalten, bestätigen Sie Ihre E-Mail-Adresse und melden Sie sich erneut an.',
+  'Emails go to {email}. These settings apply to all your workspaces.':
+    'E-Mails gehen an {email}. Die Einstellungen gelten für alle Ihre Arbeitsbereiche.',
+  'Verify your email address, then sign in again to receive emails':
+    'Bestätigen Sie Ihre E-Mail-Adresse und melden Sie sich erneut an, um E-Mails zu erhalten',
+
   // Messages from the API that people can run into
   'Your workspace role does not allow this action': 'Ihre Rolle in diesem Arbeitsbereich erlaubt das nicht',
   'You are not a member of this workspace': 'Sie sind kein Mitglied dieses Arbeitsbereichs',

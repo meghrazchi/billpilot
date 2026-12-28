@@ -48,6 +48,6 @@ export const appConfig: ApplicationConfig = {
       }
     }),
     provideTanStackQuery(queryClient),
-    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }))
+    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' }))
   ]
 };

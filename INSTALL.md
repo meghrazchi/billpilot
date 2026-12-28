@@ -15,7 +15,7 @@ Related docs:
 
 ### External services
 - Auth0 tenant with SPA + API configuration
-- Optional: Resend API key for invitation emails
+- Optional: Resend API key for invitations and notifications by email
 - Optional: OpenAI API key for receipt extraction
 
 ## 2) Clone repository
@@ -43,7 +43,7 @@ Set these in `.env` first:
 - `AUTH0_CLIENT_ID`
 - `AUTH0_AUDIENCE`, if yours is not `https://billpilot-api`
 - `OPENAI_API_KEY`, only for receipt extraction
-- `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, only for invitation emails
+- `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, only for invitations and notifications by email
 
 If port 8080 or 5432 is already in use, set `SERVER_PORT` or `POSTGRES_PORT` to a free one. The frontend follows `SERVER_PORT` after a restart.
 
@@ -217,6 +217,7 @@ location /api/ {
 - Check `OPENAI_API_KEY`.
 - Check backend logs for extraction or schema-parse errors.
 
-### Invitation emails not sent
+### Emails not sent
 - Check `RESEND_API_KEY`.
 - In production, use a verified sender domain in `RESEND_FROM_EMAIL`.
+- Notification emails are off until a person switches them on under **Profile**. That needs a verified email address in the token, so the post-login Action from [PERMISSIONS.md](PERMISSIONS.md) must be deployed.

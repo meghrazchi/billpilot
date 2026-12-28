@@ -60,6 +60,11 @@ export const routes: Routes = [
     loadComponent: () => import('./reports/reports-page.component').then((m) => m.ReportsPageComponent)
   },
   {
+    path: 'notifications',
+    canActivate: inWorkspace,
+    loadComponent: () => import('./notifications/notifications-page.component').then((m) => m.NotificationsPageComponent)
+  },
+  {
     path: 'categories',
     canActivate: inWorkspace,
     loadComponent: () => import('./categories/category-settings.component').then((m) => m.CategorySettingsComponent)

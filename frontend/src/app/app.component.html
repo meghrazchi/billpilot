@@ -67,6 +67,15 @@
           }
         }
       }
+      @if (workspaceService.activeWorkspace()) {
+        <a class="bell" routerLink="/notifications" [class.active]="isActive({ path: '/notifications', icon: '', label: '' })"
+          [attr.aria-label]="notifications.unread() ? ('Notifications, {count} new' | t: { count: notifications.unread() }) : ('Notifications' | t)">
+          <mat-icon fontSet="material-icons-outlined">notifications</mat-icon>
+          @if (notifications.unread(); as count) {
+            <span aria-hidden="true">{{ count > 9 ? '9+' : count }}</span>
+          }
+        </a>
+      }
       <button class="user" type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu' | t">
         <app-avatar [name]="displayName()" />
       </button>

@@ -11,6 +11,7 @@ Auth0 proves who a person is. BillPilot decides what they may do, using the role
 | Invite and remove people, withdraw invitations, change roles | | | ✅ | ✅ |
 | See the history of changes | | | ✅ | ✅ |
 | Grant or remove the owner role, remove an owner, hand over ownership | | | | ✅ |
+| Read their own notifications and choose what to hear about | ✅ | ✅ | ✅ | ✅ |
 | Leave the workspace | ✅ | ✅ | ✅ | ✅ |
 
 - Whoever creates a workspace becomes its owner.

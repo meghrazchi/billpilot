@@ -20,6 +20,7 @@ BillPilot is a workspace-based finance app for small teams. It keeps accounts, t
 | Budgets | Set monthly budgets per category and compare them with spending | ✅ | ✅ |
 | Recurring rules | Generate transactions or invoices weekly, monthly or yearly | ✅ | ✅ |
 | Receipts | Upload an image, extract its fields with OpenAI, review and save as a transaction | ✅ | ✅ |
+| Notifications | Hear about budget limits, overdue invoices, upcoming bills and failed bookings, in the app and by email | ✅ | ✅ |
 | Reports | Overview, spending, cash flow and invoices, with CSV export | ✅ | ✅ |
 | Invoices | Create and edit invoices, record payments and book them on an account, note reminders | ✅ | ✅ |
 
@@ -32,7 +33,7 @@ The interface is available in English and German.
 | Frontend | Angular 19, Angular Material, TanStack Query, Chart.js, Vitest |
 | Backend | Kotlin 1.9, Spring Boot 3.3, Java 17, Spring Security, Spring Data JPA |
 | Database | PostgreSQL 16, Flyway migrations |
-| Integrations | Auth0 (sign-in), OpenAI (receipt extraction), Resend (invitation email) |
+| Integrations | Auth0 (sign-in), OpenAI (receipt extraction), Resend (invitations and notifications by email) |
 
 ## Architecture
 
@@ -59,7 +60,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for module maps and request flows.
 - Node.js 22 and npm
 - An Auth0 tenant with a single-page application and an API, set up as described in [PERMISSIONS.md](PERMISSIONS.md)
 - Java 17, only if you run the backend or its tests outside Docker
-- Optional: an OpenAI API key for receipt extraction, and a Resend API key for invitation email
+- Optional: an OpenAI API key for receipt extraction, and a Resend API key for email
 
 ### 1. Clone and configure
 
@@ -124,6 +125,7 @@ billpilot/
 - Uploads are stored on local disk, so only one backend instance can run at a time.
 - A monthly rule that starts on the 29th, 30th or 31st moves to an earlier day after a shorter month and stays there.
 - History entries cannot be deleted, and they contain email addresses. There is no process yet for erasing personal data or limiting how long entries are kept.
+- Emails are in English only. A sent notification stays as it was, even after the invoice is paid or the budget changes.
 - Totals do not convert between currencies. Use one currency per workspace for meaningful dashboard and report figures.
 - Invoices and reminders are recorded but not sent to customers, and there is no PDF yet.
 

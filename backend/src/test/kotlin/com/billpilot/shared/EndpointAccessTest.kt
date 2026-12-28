@@ -20,6 +20,8 @@ class EndpointAccessTest : IntegrationTest() {
     @Autowired lateinit var requestMappingHandlerMapping: RequestMappingHandlerMapping
 
     private val adminOnly = setOf("/api/workspaces/{workspaceId}/history")
+    /** These only touch what belongs to the caller, so viewers may use them too. */
+    private val personal = setOf("/api/notifications/read-all", "/api/notifications/{notificationId}/read")
 
     private data class Endpoint(val method: HttpMethod, val path: String) {
         override fun toString() = "$method $path"
@@ -80,7 +82,11 @@ class EndpointAccessTest : IntegrationTest() {
     fun `viewers can read everything and change nothing`() {
         val workspace = createWorkspace(newUser())
         val viewer = newUser("viewer").also { addMember(workspace, it, WorkspaceRole.VIEWER) }
-        val (reads, writes) = workspaceEndpoints().partition { it.method == HttpMethod.GET }
+        val (own, others) = workspaceEndpoints().partition { it.path in personal }
+        val (reads, writes) = others.partition { it.method == HttpMethod.GET }
+
+        assertThat(own).hasSameSizeAs(personal)
+        assertThat(own.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 204 }).isEmpty()
 
         assertThat(writes.associateWith { statusOf(it, viewer, workspace) }.filterValues { it != 403 }).isEmpty()
         val (adminReads, sharedReads) = reads.partition { it.path in adminOnly }
