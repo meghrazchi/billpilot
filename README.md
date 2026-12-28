@@ -12,7 +12,8 @@ BillPilot is a workspace-based finance app for small teams. It keeps accounts, t
 
 | Area | What you can do | API | UI |
 | --- | --- | :-: | :-: |
-| Workspaces | Create workspaces, invite members, assign roles | ✅ | ✅ |
+| Workspaces | Create workspaces, invite and remove members, assign roles, hand over ownership | ✅ | ✅ |
+| History | See who changed what and when, for money and members | ✅ | ✅ |
 | Accounts | Manage accounts, transfer between them, view balance history | ✅ | ✅ |
 | Transactions | Search, filter, add and edit, and update or delete in bulk | ✅ | ✅ |
 | Categories | Manage income and expense categories, view usage insights | ✅ | ✅ |
@@ -122,6 +123,7 @@ billpilot/
 
 - Uploads are stored on local disk, so only one backend instance can run at a time.
 - A monthly rule that starts on the 29th, 30th or 31st moves to an earlier day after a shorter month and stays there.
+- History entries cannot be deleted, and they contain email addresses. There is no process yet for erasing personal data or limiting how long entries are kept.
 - Totals do not convert between currencies. Use one currency per workspace for meaningful dashboard and report figures.
 - Invoices and reminders are recorded but not sent to customers, and there is no PDF yet.
 

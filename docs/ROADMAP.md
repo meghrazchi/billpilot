@@ -13,7 +13,7 @@ The confirmed defects are fixed, and every page has been redesigned on one small
 | [0. Fix](#phase-0-fix-confirmed-defects) | Correct data, closed security holes, a working build | Done |
 | [1. Safety net](#phase-1-build-a-safety-net) | Changes are checked automatically | Mostly done: static checks, scanning and end-to-end tests in CI are left |
 | [2. Foundations](#phase-2-strengthen-the-architecture) | The codebase can absorb new features | Frontend mostly done, backend not started |
-| [3. Features](#phase-3-add-features) | New value for users | Started: invoice screens (3.1) are done |
+| [3. Features](#phase-3-add-features) | New value for users | Started: invoice screens (3.1) and member management (3.2) are done |
 
 Features state what they depend on.
 
@@ -119,9 +119,9 @@ Done: a list with search and views by status, a page for each invoice, a form to
 
 ### 3.2 Member management and audit log
 
-- **Build:** remove a member, leave a workspace, transfer ownership, and an append-only history of who changed what and when.
-- **Design point:** write each audit entry in the same transaction as the change it describes.
-- **Done when:** removed members lose access on their next request, and admins can see every financial and membership change.
+Done: admins can remove members, anyone can leave, owners can hand over ownership, and a history shows who changed what and when. Each entry is written in the same transaction as its change and cannot be edited.
+
+- **Left open:** decide how long entries are kept and how a person's email address is erased on request. Tag changes on transactions are not recorded.
 
 ### 3.3 Notifications and budget alerts
 

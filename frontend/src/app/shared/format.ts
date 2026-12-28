@@ -27,6 +27,11 @@ export class Formatter {
     }).format(Number(value ?? 0));
   }
 
+  /** An amount whose currency is not known here. */
+  decimal(value: number | string): string {
+    return this.number('decimal', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
+  }
+
   percent(value: number | string | null | undefined): string {
     return this.number('percent', { style: 'percent', maximumFractionDigits: 1 }).format(Number(value ?? 0) / 100);
   }

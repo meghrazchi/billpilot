@@ -84,6 +84,7 @@ flowchart TB
 - `receipts`: attachment upload, image preprocessing, OpenAI extraction, confirmation flow
 - `reports`: reporting views, insights, and CSV export
 - `dashboard`: summary metrics for the main dashboard
+- `audit`: the workspace history. `AuditRecorder` listens to Hibernate and writes an entry for every change to an entity that implements `Audited`, in the same transaction as the change. A database trigger refuses to change or delete entries. Changes without a signed-in person come from the scheduler. Tags on transactions are not recorded
 - `health`: health endpoint for readiness checks
 
 ## 3) Frontend Structure
@@ -98,7 +99,8 @@ Each feature has its own folder in `frontend/src/app`, and every page is loaded 
 | `/invoices`, `/invoices/:invoiceId` | Invoices by status, one invoice with its payments |
 | `/budgets`, `/recurring`, `/categories` | Monthly budgets, recurring rules, categories |
 | `/reports` | Overview, Spending, Cash flow and Invoices, with CSV export |
-| `/workspaces`, `/invitations/:invitationId` | Members and roles, accepting an invitation |
+| `/workspaces`, `/workspaces/history` | Members and roles, history of changes |
+| `/invitations/:invitationId` | Accepting an invitation |
 | `/profile` | Name, language and password |
 
 These parts are shared by all pages:
@@ -106,7 +108,7 @@ These parts are shared by all pages:
 - **Design system:** colours, spacing and common classes live in `src/styles.scss`. Reusable pieces such as page headers, empty states and charts live in `shared/ui`. The interface is black on white. Colour is kept for money, categories, charts and warnings.
 - **Navigation:** `app.component` holds the top bar (a tab bar on phones), the tabs that group related pages (Planning, and the settings behind the avatar) and the one “Add transaction” button for the whole app.
 - **Server data:** TanStack Query loads and caches it. A successful change refreshes every query, so totals on other pages stay correct.
-- **Workspace header:** `workspaces/workspace.interceptor.ts` adds `X-Workspace-Id` to API requests.
+- **Workspace header:** `workspaces/workspace.interceptor.ts` adds `X-Workspace-Id` to API requests. After a refusal (403) it loads the person's workspaces again, so a removal or a new role takes effect in an open app.
 - **Forms:** dialogs extend `shared/form-dialog.ts`, which saves before closing. If the server refuses, the dialog stays open and keeps the input.
 - **Translations:** the English text is the key, and German is in `i18n/de.ts`. A test fails when a translation is missing.
 

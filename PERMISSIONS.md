@@ -8,11 +8,15 @@ Auth0 proves who a person is. BillPilot decides what they may do, using the role
 | --- | :-: | :-: | :-: | :-: |
 | View accounts, transactions, budgets, receipts and reports | ✅ | ✅ | ✅ | ✅ |
 | Add, edit and delete financial records | | ✅ | ✅ | ✅ |
-| Invite people, withdraw invitations, change roles | | | ✅ | ✅ |
-| Grant or remove the owner role | | | | ✅ |
+| Invite and remove people, withdraw invitations, change roles | | | ✅ | ✅ |
+| See the history of changes | | | ✅ | ✅ |
+| Grant or remove the owner role, remove an owner, hand over ownership | | | | ✅ |
+| Leave the workspace | ✅ | ✅ | ✅ | ✅ |
 
 - Whoever creates a workspace becomes its owner.
 - A workspace always keeps at least one owner.
+- The last owner cannot leave or be removed. They first hand over ownership and become an administrator.
+- A removed member loses access with their next request, and open invitations to their address are withdrawn. What they entered stays.
 - Invitations expire after seven days. Only the invited person can accept one, using a verified email address.
 
 Roles are managed on the **Workspace** page and stored in the database. The API checks them on every request. The interface hides actions a person cannot use, but that is a convenience, not the protection.

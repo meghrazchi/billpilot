@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
@@ -95,6 +95,16 @@ export class AppComponent {
     { code: 'en', name: 'English' },
     { code: 'de', name: 'Deutsch' }
   ];
+
+  constructor() {
+    // Someone who was removed from their only workspace cannot stay on a page that needs one.
+    effect(() => {
+      const none = this.workspaceService.workspacesQuery.isSuccess() && !this.workspaceService.workspaces().length;
+      if (none && this.path().length > 1 && !/^\/(workspaces$|invitations|profile)/.test(this.path())) {
+        void this.router.navigateByUrl('/workspaces');
+      }
+    });
+  }
 
   isActive(item: NavItem): boolean {
     return [item.path, ...(item.also ?? [])].some((path) => this.path() === path || this.path().startsWith(`${path}/`));
